@@ -6,6 +6,7 @@ on:
     paths:
       - "data/force_blender3d.tick"
       - "scripts/mike_teach_topic.py"
+      - "scripts/patch_mouth_forehead.py"
       - "scripts/patch_mouth_light.py"
       - "scripts/generate_mike_voice.py"
       - ".github/workflows/blender-mike3d.yml"
@@ -30,12 +31,13 @@ jobs:
           python3 -m pip install --user numpy soundfile edge-tts || true
           python3 -m pip install --user "kokoro>=0.9.4" || true
 
-      - name: patch-mouth-and-light
+      - name: patch-mouth-forehead
         run: |
           wc -c scripts/mike_teach_topic.py
-          python3 scripts/patch_mouth_light.py
+          # Prefer Head-bone mouth fix (never deform forehead)
+          python3 scripts/patch_mouth_forehead.py
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
-          grep -n "lower_down\|world.color\|mouth_x_half" scripts/mike_teach_topic.py | head -20
+          grep -n "HEAD_LOCAL\|head_local\|lower_down\|mouth_z0\|world.color" scripts/mike_teach_topic.py | head -25
 
       - name: assemble-mike-glb
         run: |
@@ -79,7 +81,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add assets/blender/mike_teach_topic.mp4 assets/blender/mike_voice.wav scripts/mike_teach_topic.py || true
           if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike teach: softer mouth + brighter Tripo light"
+            git commit -m "Mike teach: mouth below head (not forehead) + Tripo dark studio"
             git push
           fi
 
