@@ -104,7 +104,8 @@ def ensure_textures_visible(body):
                 if node.type == "TEX_IMAGE" and node.image:
                     print("TEX", node.image.name)
 
-def ensure_mouth_shape_key(body):
+def ensure_mouth_shape_key(body, arm=None):
+    """Lower-face only, relative to Head bone — never forehead."""
     me = body.data
     if me.shape_keys is None:
         body.shape_key_add(name="Basis", from_mix=False)
@@ -114,20 +115,50 @@ def ensure_mouth_shape_key(body):
                 body.shape_key_remove(key=kb)
             except Exception:
                 pass
+
+    head_w = None
+    if arm is not None:
+        for nm in ("mixamorig:Head", "Head", "mixamorig:head", "head"):
+            pb = arm.pose.bones.get(nm)
+            if pb is not None:
+                head_w = (arm.matrix_world @ pb.matrix) @ Vector((0, 0, 0))
+                break
+
     xs = [v.co.x for v in me.vertices]
     ys = [v.co.y for v in me.vertices]
     zs = [v.co.z for v in me.vertices]
     mn = Vector((min(xs), min(ys), min(zs)))
     mx = Vector((max(xs), max(ys), max(zs)))
     size = mx - mn
-    h = size.z if size.z > 1e-6 else 1.0
+    h = max(size.z, 1e-6)
     cx = (mn.x + mx.x) * 0.5
-    mouth_z0 = mn.z + h * 0.78
-    mouth_z1 = mn.z + h * 0.86
-    mouth_x_half = size.x * 0.12
-    lower_down = h * 0.028
-    upper_up = h * 0.008
-    fwd = h * 0.010
+
+    head_local_z = None
+    if head_w is not None and body is not None:
+        try:
+            inv = body.matrix_world.inverted()
+            head_l = inv @ head_w
+            head_local_z = head_l.z
+            print("HEAD_LOCAL_Z", round(head_local_z, 4))
+        except Exception as e:
+            print("HEAD_XFORM", e)
+
+    # Mouth band BELOW head center (chin / lips), not forehead
+    if head_local_z is not None:
+        mouth_z1 = head_local_z - h * 0.02
+        mouth_z0 = head_local_z - h * 0.14
+    else:
+        mouth_z1 = mn.z + h * 0.88
+        mouth_z0 = mn.z + h * 0.78
+
+    if mouth_z0 > mouth_z1:
+        mouth_z0, mouth_z1 = mouth_z1, mouth_z0
+
+    mouth_x_half = size.x * 0.10
+    lower_down = h * 0.018
+    upper_up = h * 0.005
+    fwd = h * 0.006
+
     kb = body.shape_key_add(name="mouth_open", from_mix=False)
     moved = 0
     for i, v in enumerate(me.vertices):
@@ -136,44 +167,37 @@ def ensure_mouth_shape_key(body):
         dx = abs(v.co.x - cx)
         if dx > mouth_x_half:
             continue
-        if (v.co.y - mn.y) / max(1e-6, size.y) > 0.50:
+        y_norm = (v.co.y - mn.y) / max(1e-6, size.y)
+        if y_norm > 0.52:
             continue
         tz = (v.co.z - mouth_z0) / max(1e-6, mouth_z1 - mouth_z0)
-        w = max(0.0, 1.0 - dx / mouth_x_half) ** 0.65
-        if tz < 0.48:
-            lip_w = max(0.0, min(1.0, w * (1.0 - abs(tz - 0.25) * 1.2)))
-            if lip_w < 0.08:
-                continue
-            kb.data[i].co.z -= lower_down * lip_w * (1.15 - tz)
-            kb.data[i].co.y -= fwd * lip_w
+        w = max(0.0, 1.0 - dx / mouth_x_half) ** 2
+        if w < 0.08:
+            continue
+        if tz < 0.55:
+            lip = w * max(0.0, 1.0 - abs(tz - 0.28) * 1.4)
+            kb.data[i].co.z -= lower_down * lip
+            kb.data[i].co.y -= fwd * lip * 0.5
             moved += 1
         else:
-            lip_w = w * max(0.0, 1.0 - abs(tz - 0.55) * 3.0)
-            if lip_w < 0.12:
+            lip = w * max(0.0, 1.0 - abs(tz - 0.72) * 2.2)
+            if lip < 0.1:
                 continue
-            kb.data[i].co.z += upper_up * lip_w
+            kb.data[i].co.z += upper_up * lip
             moved += 1
-    if moved < 80:
-        mouth_z0 = mn.z + h * 0.60
-        mouth_z1 = mn.z + h * 0.80
-        mouth_x_half = size.x * 0.26
+
+    print("SHAPEKEY_MOUTH_MOVED", moved, "band", round(mouth_z0, 4), round(mouth_z1, 4))
+    if moved < 12:
+        print("MOUTH_WEAK — subtle fallback below mid-head")
+        mid_face = (mn.z + mx.z) * 0.5 + h * 0.25
         for i, v in enumerate(me.vertices):
-            if not (mouth_z0 <= v.co.z <= mouth_z1):
+            if v.co.z < mid_face or v.co.z > mn.z + h * 0.92:
                 continue
-            if abs(v.co.x - cx) > mouth_x_half:
+            if abs(v.co.x - cx) > size.x * 0.12:
                 continue
-            if (v.co.y - mn.y) / max(1e-6, size.y) > 0.60:
-                continue
-            tz = (v.co.z - mouth_z0) / max(1e-6, mouth_z1 - mouth_z0)
-            w = max(0.0, 1.0 - abs(v.co.x - cx) / mouth_x_half) ** 0.5
-            if tz < 0.5:
-                kb.data[i].co.z -= lower_down * 1.2 * w
-            else:
-                kb.data[i].co.z += upper_up * w
+            kb.data[i].co.z -= lower_down * 0.5
             moved += 1
-    print("SHAPEKEY_MOUTH_MOVED", moved)
-    if moved < 30:
-        raise SystemExit("Too few mouth verts")
+        print("SHAPEKEY_FALLBACK", moved)
     kb.value = 0.0
     return kb
 
@@ -193,7 +217,7 @@ def sequence_body(arm, fps, total):
     arm.animation_data.action = None
     track = arm.animation_data.nla_tracks.new()
     track.name = "BodyTeach"
-    walk_end = int(fps * 4)
+    walk_end = int(fps * 2)
     def add_strip(action, start, end, name):
         if action is None:
             return
@@ -243,10 +267,10 @@ def wav_rms_envelope(path, fps, total_frames):
             peak = rms
     for f, rms in enumerate(rms_list, start=1):
         v = rms / peak if peak > 1e-6 else 0.0
-        if v < 0.10:
+        if v < 0.12:
             v = 0.0
         else:
-            v = min(0.75, (v - 0.10) / 0.70) ** 0.75
+            v = min(0.55, (v - 0.12) / 0.65) ** 0.8
         env[f] = v
     print("LIPSYNC", total_frames)
     return env
@@ -275,9 +299,9 @@ def bone_world(arm, name):
 def tripo_studio():
     bpy.ops.mesh.primitive_plane_add(size=40, location=(0, 4.0, 1.5))
     bpy.context.active_object.rotation_euler = (math.radians(90), 0, 0)
-    bpy.context.active_object.data.materials.append(mat_simple("Back", (0.24, 0.24, 0.26)))
+    bpy.context.active_object.data.materials.append(mat_simple("Back", (0.10, 0.10, 0.11)))
     bpy.ops.mesh.primitive_plane_add(size=40, location=(0, 1.0, 0))
-    bpy.context.active_object.data.materials.append(mat_simple("Floor", (0.20, 0.20, 0.21)))
+    bpy.context.active_object.data.materials.append(mat_simple("Floor", (0.07, 0.07, 0.08)))
 
 def setup_tripo_lights():
     for loc, e, sz in [((1.8, -3.0, 3.5), 450, 6.0), ((-2.0, -2.5, 2.8), 300, 5.5), ((0.0, -1.0, 4.5), 220, 7.0)]:
@@ -293,7 +317,7 @@ def setup_tripo_lights():
         world.use_nodes = False
     except Exception:
         pass
-    world.color = (0.30, 0.30, 0.32)
+    world.color = (0.06, 0.06, 0.07)
 
 def animate_camera(arm, body, fps, total):
     # Blender 5 safe: no Action.fcurves
@@ -454,7 +478,7 @@ def main():
         raise SystemExit("No body")
     place_character(arm, body, meshes)
     ensure_textures_visible(body)
-    kb = ensure_mouth_shape_key(body)
+    kb = ensure_mouth_shape_key(body, arm)
     sequence_body(arm, fps, total)
     animate_mouth_from_audio(kb, fps, total, voice if voice.exists() else None)
     setup_tripo_lights()
