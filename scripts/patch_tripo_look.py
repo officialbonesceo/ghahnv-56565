@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch teach script: Tripo cartoon look first. NO bad shape-key warps (chest/forehead)."""
+"""Patch teach script: Tripo cartoon look first. NO bad shape-key warps."""
 from pathlib import Path
 import re
 
@@ -8,12 +8,9 @@ t = p.read_text()
 if len(t) < 5000:
     raise SystemExit(f"script too short {len(t)}")
 
-# 1) Replace mouth shape key with NO-OP (keeps call site, never deforms mesh)
 new_mouth = '''
 def ensure_mouth_shape_key(body, arm=None):
-    """DISABLED warping: painted smile stays clean (Tripo look first).
-    Wrong height bands were moving chest/forehead and made mesh rubbery.
-    """
+    """DISABLED warping: painted smile stays clean (Tripo look first)."""
     me = body.data
     if me.shape_keys is None:
         body.shape_key_add(name="Basis", from_mix=False)
@@ -23,15 +20,15 @@ def ensure_mouth_shape_key(body, arm=None):
                 body.shape_key_remove(key=kb)
             except Exception:
                 pass
-    # Zero-effect key so animate_mouth_from_audio still works without deforming
     kb = body.shape_key_add(name="mouth_open", from_mix=False)
     kb.value = 0.0
     print("SHAPEKEY_MOUTH_DISABLED clean Tripo face (no warp)")
     return kb
 '''
 
-m = re.search(r"\ndef ensure_mouth_shape_key\(.*?
-\ndef sequence_body", t, re.S)
+pat = r"\ndef ensure_mouth_shape_key\(.*?
+\ndef sequence_body"
+m = re.search(pat, t, re.S)
 if not m:
     raise SystemExit("could not find ensure_mouth_shape_key")
 t = t[: m.start()] + "\n" + new_mouth.strip() + "\n\ndef sequence_body" + t[m.end() :]
@@ -41,15 +38,13 @@ t = t.replace(
     "kb = ensure_mouth_shape_key(body, arm)",
 )
 
-t = t.replace("walk_end = int(fps * 4)", "walk_end = 1")
-t = t.replace("walk_end = int(fps * 3)", "walk_end = 1")
-t = t.replace("walk_end = int(fps * 2)", "walk_end = 1")
+for old in ("walk_end = int(fps * 4)", "walk_end = int(fps * 3)", "walk_end = int(fps * 2)"):
+    t = t.replace(old, "walk_end = 1")
 
-if 'add_strip(walk or explain, 1, walk_end, "walk")' in t:
-    t = t.replace(
-        'add_strip(walk or explain, 1, walk_end, "walk")\n    add_strip(explain or walk, walk_end + 1, total, "explain")',
-        'add_strip(explain or walk, 1, total, "explain")\n    print("BODY explain-only (no walk rubber)")',
-    )
+old_strips = 'add_strip(walk or explain, 1, walk_end, "walk")\n    add_strip(explain or walk, walk_end + 1, total, "explain")'
+new_strips = 'add_strip(explain or walk, 1, total, "explain")\n    print("BODY explain-only (no walk rubber)")'
+if old_strips in t:
+    t = t.replace(old_strips, new_strips)
 
 for a, b in [
     ('mat_simple("Back", (0.16, 0.16, 0.17))', 'mat_simple("Back", (0.08, 0.08, 0.09))'),
@@ -76,7 +71,8 @@ if 'scene.display.shading.light = "STUDIO"' in t:
 if "show_specular_highlight = True" in t:
     t = t.replace("show_specular_highlight = True", "show_specular_highlight = False", 1)
 
-if 'view_transform = "Standard"' in t and "exposure" not in t[t.find("view_transform"):t.find("view_transform")+200]:
+idx = t.find('view_transform = "Standard"')
+if idx >= 0 and "exposure" not in t[idx : idx + 200]:
     t = t.replace(
         'scene.view_settings.view_transform = "Standard"',
         'scene.view_settings.view_transform = "Standard"\n        scene.view_settings.exposure = 0.25',
@@ -90,13 +86,19 @@ t = t.replace(
 )
 
 if "use_deform_preserve_volume" not in t:
-    t = t.replace(
-        "ensure_textures_visible(body)",
-        "ensure_textures_visible(body)\n    if body is not None:\n        for mod in body.modifiers:\n            if mod.type == \"ARMATURE\":\n                try:\n                    mod.use_deform_preserve_volume = True\n                except Exception:\n                    pass",
-        1,
+    vol = (
+        "ensure_textures_visible(body)\n"
+        "    if body is not None:\n"
+        "        for mod in body.modifiers:\n"
+        '            if mod.type == "ARMATURE":\n'
+        "                try:\n"
+        "                    mod.use_deform_preserve_volume = True\n"
+        "                except Exception:\n"
+        "                    pass"
     )
+    t = t.replace("ensure_textures_visible(body)", vol, 1)
     print("PRESERVE_VOLUME")
 
 p.write_text(t)
 print("OK", p.stat().st_size)
-print("PATCH_OK tripo look, no mesh warp")
+print("PATCH_OK")
