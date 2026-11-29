@@ -6,7 +6,6 @@ on:
     paths:
       - "data/force_blender3d.tick"
       - "scripts/mike_teach_topic.py"
-      - "scripts/patch_tripo_look.py"
       - "scripts/generate_mike_voice.py"
       - ".github/workflows/blender-mike3d.yml"
 
@@ -28,14 +27,16 @@ jobs:
           BL_PY=$(blender -b --python-expr "import sys; print(sys.executable)" 2>/dev/null | tail -1 || true)
           if [ -n "$BL_PY" ] && [ -x "$BL_PY" ]; then "$BL_PY" -m pip install numpy 2>/dev/null || true; fi
           python3 -m pip install --user numpy soundfile edge-tts || true
-          python3 -m pip install --user "kokoro>=0.9.4" || true
 
-      - name: patch-tripo-look
+      - name: verify-script
         run: |
           wc -c scripts/mike_teach_topic.py
-          python3 scripts/patch_tripo_look.py
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
-          grep -n "SHAPEKEY_MOUTH_DISABLED\|FLAT\|explain-only\|preserve_volume\|world.color" scripts/mike_teach_topic.py | head -20
+          # Safety: FLAT cartoon shading (not plastic STUDIO)
+          sed -i 's/shading.light = "STUDIO"/shading.light = "FLAT"/g' scripts/mike_teach_topic.py
+          # Disable shape-key mouth values (no chest/forehead warp)
+          sed -i 's/kb.value = env\[f\]/kb.value = 0.0  # disabled warp/g' scripts/mike_teach_topic.py
+          python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK2
 
       - name: assemble-mike-glb
         run: |
@@ -53,7 +54,6 @@ jobs:
             --voice am_michael \
             --text "Hey! I'm Mike. Coding is how we give computers step-by-step instructions. You write rules in a language the computer understands, and it follows them. Start small, practice every day, and you can build apps, games, and tools. Let's learn together!"
           ls -lh assets/blender/mike_voice.wav
-          ffprobe -v error -show_entries format=duration -of default assets/blender/mike_voice.wav || true
 
       - name: render-teach-topic
         run: |
@@ -77,9 +77,9 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/blender/mike_teach_topic.mp4 assets/blender/mike_voice.wav scripts/mike_teach_topic.py || true
+          git add assets/blender/mike_teach_topic.mp4 assets/blender/mike_voice.wav || true
           if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike teach: Tripo cartoon look (no face warp, no walk rubber)"
+            git commit -m "Mike teach: FLAT Tripo look, no mouth warp"
             git push
           fi
 
