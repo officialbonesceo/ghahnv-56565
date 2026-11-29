@@ -122,12 +122,12 @@ def ensure_mouth_shape_key(body):
     size = mx - mn
     h = size.z if size.z > 1e-6 else 1.0
     cx = (mn.x + mx.x) * 0.5
-    mouth_z0 = mn.z + h * 0.64
-    mouth_z1 = mn.z + h * 0.76
-    mouth_x_half = size.x * 0.18
-    lower_down = h * 0.055
-    upper_up = h * 0.014
-    fwd = h * 0.018
+    mouth_z0 = mn.z + h * 0.78
+    mouth_z1 = mn.z + h * 0.86
+    mouth_x_half = size.x * 0.12
+    lower_down = h * 0.028
+    upper_up = h * 0.008
+    fwd = h * 0.010
     kb = body.shape_key_add(name="mouth_open", from_mix=False)
     moved = 0
     for i, v in enumerate(me.vertices):
@@ -243,10 +243,10 @@ def wav_rms_envelope(path, fps, total_frames):
             peak = rms
     for f, rms in enumerate(rms_list, start=1):
         v = rms / peak if peak > 1e-6 else 0.0
-        if v < 0.08:
+        if v < 0.10:
             v = 0.0
         else:
-            v = min(1.0, (v - 0.08) / 0.75) ** 0.7
+            v = min(0.75, (v - 0.10) / 0.70) ** 0.75
         env[f] = v
     print("LIPSYNC", total_frames)
     return env
@@ -275,12 +275,12 @@ def bone_world(arm, name):
 def tripo_studio():
     bpy.ops.mesh.primitive_plane_add(size=40, location=(0, 4.0, 1.5))
     bpy.context.active_object.rotation_euler = (math.radians(90), 0, 0)
-    bpy.context.active_object.data.materials.append(mat_simple("Back", (0.16, 0.16, 0.17)))
+    bpy.context.active_object.data.materials.append(mat_simple("Back", (0.24, 0.24, 0.26)))
     bpy.ops.mesh.primitive_plane_add(size=40, location=(0, 1.0, 0))
-    bpy.context.active_object.data.materials.append(mat_simple("Floor", (0.12, 0.12, 0.13)))
+    bpy.context.active_object.data.materials.append(mat_simple("Floor", (0.20, 0.20, 0.21)))
 
 def setup_tripo_lights():
-    for loc, e, sz in [((2.2, -2.6, 3.2), 360, 4.5), ((-2.2, -2.0, 2.5), 200, 4.0), ((0, 0.3, 4.2), 140, 5.5)]:
+    for loc, e, sz in [((1.8, -3.0, 3.5), 450, 6.0), ((-2.0, -2.5, 2.8), 300, 5.5), ((0.0, -1.0, 4.5), 220, 7.0)]:
         bpy.ops.object.light_add(type="AREA", location=loc)
         bpy.context.active_object.data.energy = e
         bpy.context.active_object.data.size = sz
@@ -293,7 +293,7 @@ def setup_tripo_lights():
         world.use_nodes = False
     except Exception:
         pass
-    world.color = (0.11, 0.11, 0.12)
+    world.color = (0.30, 0.30, 0.32)
 
 def animate_camera(arm, body, fps, total):
     # Blender 5 safe: no Action.fcurves
