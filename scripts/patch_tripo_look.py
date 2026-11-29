@@ -7,22 +7,25 @@ t = p.read_text()
 if len(t) < 5000:
     raise SystemExit(f"script too short {len(t)}")
 
-new_mouth = """def ensure_mouth_shape_key(body, arm=None):
-    \"\"\"DISABLED warping: painted smile stays clean (Tripo look first).\"\"\"
-    me = body.data
-    if me.shape_keys is None:
-        body.shape_key_add(name=\"Basis\", from_mix=False)
-    for kb in list(me.shape_keys.key_blocks):
-        if kb.name.lower() in (\"mouth_open\", \"mouth\", \"jaw_open\"):
-            try:
-                body.shape_key_remove(key=kb)
-            except Exception:
-                pass
-    kb = body.shape_key_add(name=\"mouth_open\", from_mix=False)
-    kb.value = 0.0
-    print(\"SHAPEKEY_MOUTH_DISABLED clean Tripo face (no warp)\")
-    return kb
-"""
+# Built without nested triple-quotes so this file stays valid
+lines = [
+    "def ensure_mouth_shape_key(body, arm=None):",
+    "    me = body.data",
+    "    if me.shape_keys is None:",
+    "        body.shape_key_add(name='Basis', from_mix=False)",
+    "    for kb in list(me.shape_keys.key_blocks):",
+    "        if kb.name.lower() in ('mouth_open', 'mouth', 'jaw_open'):",
+    "            try:",
+    "                body.shape_key_remove(key=kb)",
+    "            except Exception:",
+    "                pass",
+    "    kb = body.shape_key_add(name='mouth_open', from_mix=False)",
+    "    kb.value = 0.0",
+    "    print('SHAPEKEY_MOUTH_DISABLED clean Tripo face (no warp)')",
+    "    return kb",
+    "",
+]
+new_mouth = "\n".join(lines)
 
 start = t.find("\ndef ensure_mouth_shape_key")
 if start < 0:
@@ -36,7 +39,7 @@ end = t.find("\ndef sequence_body", start)
 if end < 0:
     raise SystemExit("could not find sequence_body after mouth")
 
-t = t[:start] + new_mouth.rstrip() + "\n\n" + t[end + 1 :]
+t = t[:start] + new_mouth + "\n" + t[end + 1 :]
 
 t = t.replace(
     "kb = ensure_mouth_shape_key(body)",
