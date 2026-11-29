@@ -1,37 +1,42 @@
 #!/usr/bin/env python3
 """Patch teach script: Tripo cartoon look first. NO bad shape-key warps."""
 from pathlib import Path
-import re
 
 p = Path("scripts/mike_teach_topic.py")
 t = p.read_text()
 if len(t) < 5000:
     raise SystemExit(f"script too short {len(t)}")
 
-new_mouth = '''
-def ensure_mouth_shape_key(body, arm=None):
-    """DISABLED warping: painted smile stays clean (Tripo look first)."""
+new_mouth = """def ensure_mouth_shape_key(body, arm=None):
+    \"\"\"DISABLED warping: painted smile stays clean (Tripo look first).\"\"\"
     me = body.data
     if me.shape_keys is None:
-        body.shape_key_add(name="Basis", from_mix=False)
+        body.shape_key_add(name=\"Basis\", from_mix=False)
     for kb in list(me.shape_keys.key_blocks):
-        if kb.name.lower() in ("mouth_open", "mouth", "jaw_open"):
+        if kb.name.lower() in (\"mouth_open\", \"mouth\", \"jaw_open\"):
             try:
                 body.shape_key_remove(key=kb)
             except Exception:
                 pass
-    kb = body.shape_key_add(name="mouth_open", from_mix=False)
+    kb = body.shape_key_add(name=\"mouth_open\", from_mix=False)
     kb.value = 0.0
-    print("SHAPEKEY_MOUTH_DISABLED clean Tripo face (no warp)")
+    print(\"SHAPEKEY_MOUTH_DISABLED clean Tripo face (no warp)\")
     return kb
-'''
+"""
 
-pat = r"\ndef ensure_mouth_shape_key\(.*?
-\ndef sequence_body"
-m = re.search(pat, t, re.S)
-if not m:
-    raise SystemExit("could not find ensure_mouth_shape_key")
-t = t[: m.start()] + "\n" + new_mouth.strip() + "\n\ndef sequence_body" + t[m.end() :]
+start = t.find("\ndef ensure_mouth_shape_key")
+if start < 0:
+    start = t.find("def ensure_mouth_shape_key")
+    if start < 0:
+        raise SystemExit("could not find ensure_mouth_shape_key")
+else:
+    start = start + 1
+
+end = t.find("\ndef sequence_body", start)
+if end < 0:
+    raise SystemExit("could not find sequence_body after mouth")
+
+t = t[:start] + new_mouth.rstrip() + "\n\n" + t[end + 1 :]
 
 t = t.replace(
     "kb = ensure_mouth_shape_key(body)",
@@ -41,8 +46,14 @@ t = t.replace(
 for old in ("walk_end = int(fps * 4)", "walk_end = int(fps * 3)", "walk_end = int(fps * 2)"):
     t = t.replace(old, "walk_end = 1")
 
-old_strips = 'add_strip(walk or explain, 1, walk_end, "walk")\n    add_strip(explain or walk, walk_end + 1, total, "explain")'
-new_strips = 'add_strip(explain or walk, 1, total, "explain")\n    print("BODY explain-only (no walk rubber)")'
+old_strips = (
+    'add_strip(walk or explain, 1, walk_end, "walk")\n'
+    '    add_strip(explain or walk, walk_end + 1, total, "explain")'
+)
+new_strips = (
+    'add_strip(explain or walk, 1, total, "explain")\n'
+    '    print("BODY explain-only (no walk rubber)")'
+)
 if old_strips in t:
     t = t.replace(old_strips, new_strips)
 
