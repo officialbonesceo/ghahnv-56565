@@ -6,7 +6,7 @@ on:
     paths:
       - "data/force_blender3d.tick"
       - "scripts/mike_teach_topic.py"
-      - "scripts/_teach_parts/**"
+      - "scripts/patch_mouth_light.py"
       - "scripts/generate_mike_voice.py"
       - ".github/workflows/blender-mike3d.yml"
 
@@ -30,13 +30,12 @@ jobs:
           python3 -m pip install --user numpy soundfile edge-tts || true
           python3 -m pip install --user "kokoro>=0.9.4" || true
 
-      - name: assemble-teach-script
+      - name: patch-mouth-and-light
         run: |
-          cat scripts/_teach_parts/part0.txt scripts/_teach_parts/part1.txt scripts/_teach_parts/part2.txt > scripts/mike_teach_topic.py
           wc -c scripts/mike_teach_topic.py
-          head -3 scripts/mike_teach_topic.py
-          tail -3 scripts/mike_teach_topic.py
+          python3 scripts/patch_mouth_light.py
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
+          grep -n "lower_down\|world.color\|mouth_x_half" scripts/mike_teach_topic.py | head -20
 
       - name: assemble-mike-glb
         run: |
@@ -80,7 +79,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add assets/blender/mike_teach_topic.mp4 assets/blender/mike_voice.wav scripts/mike_teach_topic.py || true
           if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike teach with audio lip-sync"
+            git commit -m "Mike teach: softer mouth + brighter Tripo light"
             git push
           fi
 
