@@ -39,7 +39,7 @@ jobs:
           room = Path("scripts/classroom_env.py").read_text()
           t = teach.read_text()
 
-          # Head-VG mouth override at end
+          # Head-VG mouth override at end (later def wins)
           if "HEAD_VG" not in t:
               marker = '\nif __name__ == "__main__":'
               if marker in t:
@@ -47,15 +47,22 @@ jobs:
               else:
                   t = t + "\n" + mouth + "\n"
 
-          # Classroom env: replace tripo_studio() call only
           if "build_classroom" not in t:
-              # inject classroom module near top after imports
               mark = "from mathutils import Vector\n"
               if mark in t:
                   t = t.replace(mark, mark + "\n# --- classroom ---\n" + room + "\n", 1)
-              t = t.replace("tripo_studio()", "build_classroom(['What is a Variable?', 'score = 0', 'name  ->  value'])")
-              # skip dark void lights if classroom already lights; keep setup_tripo_lights soft
-              t = t.replace("setup_tripo_lights()", "print('CLASSROOM_LIGHTS already set')")
+              # Rename defs first so call-site replace cannot corrupt them
+              t = t.replace("def tripo_studio():", "def tripo_studio_UNUSED():")
+              t = t.replace("def setup_tripo_lights():", "def setup_tripo_lights_UNUSED():")
+              # Call sites only (indented in main)
+              t = t.replace(
+                  "    tripo_studio()",
+                  "    build_classroom(['What is a Variable?', 'score = 0', 'name -> value'])",
+              )
+              t = t.replace(
+                  "    setup_tripo_lights()",
+                  "    print('CLASSROOM_LIGHTS already set')",
+              )
 
           t = t.replace('shading.light = "STUDIO"', 'shading.light = "FLAT"')
           t = t.replace("kb.value = 0.0  # disabled warp", "kb.value = env[f]")
@@ -67,7 +74,7 @@ jobs:
           print("INJECTED", teach.stat().st_size)
           PY
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
-          grep -n "CLASSROOM\|ChalkBoard\|HEAD_VG\|FLAT\|build_classroom" scripts/mike_teach_topic.py | head -20
+          grep -n "build_classroom\|CLASSROOM\|HEAD_VG\|FLAT\|tripo_studio" scripts/mike_teach_topic.py | head -25
 
       - name: assemble-mike-glb
         run: |
