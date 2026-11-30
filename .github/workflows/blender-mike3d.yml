@@ -36,31 +36,25 @@ jobs:
           teach = Path("scripts/mike_teach_topic.py")
           mouth = Path("scripts/mouth_head_vg.py").read_text()
           t = teach.read_text()
-          # Inject Head-VG mouth functions (overwrite existing defs by name)
-          # Append mouth module funcs and force teach to use them via exec at runtime
-          banner = "\n# --- injected Head-VG mouth ---\n"
+          # Append Head-VG defs at END so they override earlier body-height mouth
           if "HEAD_VG" not in t:
-              # Replace ensure_mouth_shape_key body by loading mouth module text after imports
-              inject = "\n" + mouth + "\n"
-              # Insert after mathutils import
-              mark = "from mathutils import Vector\n"
-              if mark in t:
-                  t = t.replace(mark, mark + inject, 1)
+              marker = '\nif __name__ == "__main__":'
+              if marker in t:
+                  t = t.replace(marker, "\n# --- Head-VG mouth (overrides) ---\n" + mouth + "\n" + marker, 1)
               else:
-                  t = inject + t
-          # FLAT cartoon
+                  t = t + "\n" + mouth + "\n"
           t = t.replace('shading.light = "STUDIO"', 'shading.light = "FLAT"')
-          # Re-enable audio mouth (undo prior disable)
           t = t.replace("kb.value = 0.0  # disabled warp", "kb.value = env[f]")
-          # Prefer explain-only: shorten walk to 1 frame
           t = t.replace("walk_end = int(fps * 4)", "walk_end = 1")
           t = t.replace("walk_end = int(fps * 3)", "walk_end = 1")
           t = t.replace("walk_end = int(fps * 2)", "walk_end = 1")
+          # Force call with arm
+          t = t.replace("kb = ensure_mouth_shape_key(body)", "kb = ensure_mouth_shape_key(body, arm)")
           teach.write_text(t)
           print("INJECTED", teach.stat().st_size)
           PY
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
-          grep -n "HEAD_VG\|SHAPEKEY_MOUTH\|FLAT\|walk_end" scripts/mike_teach_topic.py | head -20
+          grep -n "HEAD_VG\|SHAPEKEY_MOUTH\|FLAT\|walk_end" scripts/mike_teach_topic.py | head -25
 
       - name: assemble-mike-glb
         run: |
