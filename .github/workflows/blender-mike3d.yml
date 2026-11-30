@@ -6,6 +6,7 @@ on:
     paths:
       - "data/force_blender3d.tick"
       - "scripts/mike_teach_topic.py"
+      - "scripts/mouth_head_vg.py"
       - "scripts/generate_mike_voice.py"
       - ".github/workflows/blender-mike3d.yml"
 
@@ -28,15 +29,38 @@ jobs:
           if [ -n "$BL_PY" ] && [ -x "$BL_PY" ]; then "$BL_PY" -m pip install numpy 2>/dev/null || true; fi
           python3 -m pip install --user numpy soundfile edge-tts || true
 
-      - name: verify-script
+      - name: inject-head-mouth-and-flags
         run: |
-          wc -c scripts/mike_teach_topic.py
+          python3 << 'PY'
+          from pathlib import Path
+          teach = Path("scripts/mike_teach_topic.py")
+          mouth = Path("scripts/mouth_head_vg.py").read_text()
+          t = teach.read_text()
+          # Inject Head-VG mouth functions (overwrite existing defs by name)
+          # Append mouth module funcs and force teach to use them via exec at runtime
+          banner = "\n# --- injected Head-VG mouth ---\n"
+          if "HEAD_VG" not in t:
+              # Replace ensure_mouth_shape_key body by loading mouth module text after imports
+              inject = "\n" + mouth + "\n"
+              # Insert after mathutils import
+              mark = "from mathutils import Vector\n"
+              if mark in t:
+                  t = t.replace(mark, mark + inject, 1)
+              else:
+                  t = inject + t
+          # FLAT cartoon
+          t = t.replace('shading.light = "STUDIO"', 'shading.light = "FLAT"')
+          # Re-enable audio mouth (undo prior disable)
+          t = t.replace("kb.value = 0.0  # disabled warp", "kb.value = env[f]")
+          # Prefer explain-only: shorten walk to 1 frame
+          t = t.replace("walk_end = int(fps * 4)", "walk_end = 1")
+          t = t.replace("walk_end = int(fps * 3)", "walk_end = 1")
+          t = t.replace("walk_end = int(fps * 2)", "walk_end = 1")
+          teach.write_text(t)
+          print("INJECTED", teach.stat().st_size)
+          PY
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
-          # Safety: FLAT cartoon shading (not plastic STUDIO)
-          sed -i 's/shading.light = "STUDIO"/shading.light = "FLAT"/g' scripts/mike_teach_topic.py
-          # Disable shape-key mouth values (no chest/forehead warp)
-          sed -i 's/kb.value = env\[f\]/kb.value = 0.0  # disabled warp/g' scripts/mike_teach_topic.py
-          python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK2
+          grep -n "HEAD_VG\|SHAPEKEY_MOUTH\|FLAT\|walk_end" scripts/mike_teach_topic.py | head -20
 
       - name: assemble-mike-glb
         run: |
@@ -52,8 +76,9 @@ jobs:
           python3 scripts/generate_mike_voice.py \
             --out assets/blender/mike_voice.wav \
             --voice am_michael \
-            --text "Hey! I'm Mike. Coding is how we give computers step-by-step instructions. You write rules in a language the computer understands, and it follows them. Start small, practice every day, and you can build apps, games, and tools. Let's learn together!"
+            --text "Hey! I'm Mike. Today let's learn what a variable is. A variable is a box that stores information in a computer program. You give the box a name, like score or age. Then you put a value inside it. Later, you can change what is in the box. That is why it is called variable — it can vary! For example, score equals zero. When you win a point, score becomes one. Variables help programs remember things. Practice naming boxes and putting numbers or words inside. Start small, and you will code with confidence. Keep learning with me!"
           ls -lh assets/blender/mike_voice.wav
+          ffprobe -v error -show_entries format=duration -of default assets/blender/mike_voice.wav || true
 
       - name: render-teach-topic
         run: |
@@ -67,9 +92,9 @@ jobs:
             --glb "$GLB" \
             --out assets/blender/mike_teach_topic.mp4 \
             --voice assets/blender/mike_voice.wav \
-            --width 720 --height 1280 --fps 24 --seconds 15 \
-            --topic "What is Coding?" \
-            --line "Step-by-step instructions for computers."
+            --width 720 --height 1280 --fps 24 --seconds 45 \
+            --topic "What is a Variable?" \
+            --line "A named box that stores data in code."
           ls -lh assets/blender/mike_teach_topic.mp4
           ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_type -of default assets/blender/mike_teach_topic.mp4 || true
 
@@ -79,7 +104,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add assets/blender/mike_teach_topic.mp4 assets/blender/mike_voice.wav || true
           if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike teach: FLAT Tripo look, no mouth warp"
+            git commit -m "Mike 45s teach: Head-VG mouth lip-sync + variables topic"
             git push
           fi
 
