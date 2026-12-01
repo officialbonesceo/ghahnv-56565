@@ -1,16 +1,11 @@
 name: blender-mike3d-test
 
-# ONLY these start a render:
-# - push to data/force_blender3d.tick
-# - manual workflow_dispatch
-# Script edits alone do NOT trigger (avoids multi-run spam).
 on:
   workflow_dispatch:
   push:
     paths:
       - "data/force_blender3d.tick"
 
-# One render at a time; newer run cancels older in-progress
 concurrency:
   group: blender-mike3d-main
   cancel-in-progress: true
@@ -34,7 +29,7 @@ jobs:
           if [ -n "$BL_PY" ] && [ -x "$BL_PY" ]; then "$BL_PY" -m pip install numpy 2>/dev/null || true; fi
           python3 -m pip install --user numpy soundfile edge-tts || true
 
-      - name: inject-classroom-hands-mouth
+      - name: inject-classroom-hands-mouth-camera
         run: |
           python3 << 'PY'
           from pathlib import Path
@@ -43,21 +38,21 @@ jobs:
           room = Path("scripts/classroom_env.py").read_text()
           hands = Path("scripts/mike_hand_gestures.py").read_text()
           t = teach.read_text()
-
           marker = '\nif __name__ == "__main__":'
-          if "HEAD_VG" not in t:
-              if marker in t:
-                  t = t.replace(marker, "\n# --- Head-VG mouth ---\n" + mouth + "\n" + marker, 1)
-              else:
-                  t = t + "\n" + mouth + "\n"
 
-          if "animate_teach_hands" not in t:
-              if marker in t:
-                  t = t.replace(marker, "\n# --- teach hands ---\n" + hands + "\n" + marker, 1)
+          # Always inject latest hands before main (override any prior)
+          t = t.replace("def animate_teach_hands(", "def animate_teach_hands_OLD(")
+          if marker in t:
+              t = t.replace(marker, "\n# --- teach hands (latest) ---\n" + hands + "\n" + marker, 1)
+          if "animate_teach_hands(arm, fps, total)" not in t:
               t = t.replace(
                   "    sequence_body(arm, fps, total)\n",
                   "    sequence_body(arm, fps, total)\n    animate_teach_hands(arm, fps, total)\n",
               )
+
+          if "HEAD_VG" not in t:
+              if marker in t:
+                  t = t.replace(marker, "\n# --- Head-VG mouth ---\n" + mouth + "\n" + marker, 1)
 
           if "build_classroom" not in t:
               mark = "from mathutils import Vector\n"
@@ -74,9 +69,36 @@ jobs:
                   "    print('CLASSROOM_LIGHTS already set')",
               )
 
+          # Longer multi-cam for ~33s video
+          old_shots = '''    shots = [
+        (1, Vector((0.2, -5.8, mid.z + 0.25)), mid, 38),
+        (int(fps * 3.5), Vector((0.1, -4.0, mid.z + 0.15)), mid, 40),
+        (int(fps * 5.5), Vector((0.0, -2.9, mid.z + 0.05)), mid, 42),
+        (int(fps * 8.0), Vector((2.3, -2.3, mid.z + 0.1)), mid, 45),
+        (int(fps * 11.0), Vector((0.12, -1.30, head.z)), head, 50),
+        (int(fps * 13.5), Vector((-0.25, -2.5, mid.z + 0.15)), mid + Vector((0, 0, 0.05)), 40),
+        (total, Vector((0.0, -2.8, mid.z + 0.1)), mid, 42),
+    ]'''
+          new_shots = '''    shots = [
+        (1, Vector((0.15, -6.2, mid.z + 0.35)), mid, 36),
+        (int(fps * 2.5), Vector((0.1, -4.6, mid.z + 0.2)), mid, 40),
+        (int(fps * 5.0), Vector((0.05, -3.2, mid.z + 0.08)), mid, 42),
+        (int(fps * 8.0), Vector((2.0, -2.6, mid.z + 0.12)), mid, 44),
+        (int(fps * 11.5), Vector((0.1, -1.55, head.z - 0.02)), head, 48),
+        (int(fps * 15.0), Vector((-1.8, -2.8, mid.z + 0.1)), mid, 42),
+        (int(fps * 19.0), Vector((0.0, -2.6, mid.z + 0.05)), mid, 43),
+        (int(fps * 23.0), Vector((0.15, -1.7, head.z)), head, 50),
+        (int(fps * 27.0), Vector((1.4, -3.0, mid.z + 0.15)), mid, 40),
+        (total, Vector((0.0, -3.0, mid.z + 0.12)), mid, 42),
+    ]'''
+          if old_shots in t:
+              t = t.replace(old_shots, new_shots)
+              print("CAMERA_SHOTS extended")
+          else:
+              print("CAMERA_SHOTS pattern miss — keep existing")
+
           t = t.replace("min(0.55, (v - 0.12) / 0.65)", "min(0.85, (v - 0.08) / 0.55)")
           t = t.replace('shading.light = "STUDIO"', 'shading.light = "FLAT"')
-          t = t.replace("kb.value = 0.0  # disabled warp", "kb.value = env[f]")
           t = t.replace("walk_end = int(fps * 4)", "walk_end = 1")
           t = t.replace("walk_end = int(fps * 3)", "walk_end = 1")
           t = t.replace("walk_end = int(fps * 2)", "walk_end = 1")
@@ -85,7 +107,7 @@ jobs:
           print("INJECTED", teach.stat().st_size)
           PY
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
-          grep -n "build_classroom\|animate_teach_hands\|POSES\|CLASSROOM\|FLAT" scripts/mike_teach_topic.py | head -25
+          grep -n "point_self\|point_you\|chest_beat\|build_classroom\|CAMERA\|FLAT" scripts/mike_teach_topic.py | head -30
 
       - name: assemble-mike-glb
         run: |
@@ -113,7 +135,6 @@ jobs:
             -filter_complex "[1:a]volume=0.18[a];[0:a][a]amix=inputs=2:duration=first:dropout_transition=0" \
             assets/blender/mike_voice.wav
           ls -lh assets/blender/mike_voice.wav
-          ffprobe -v error -show_entries format=duration -of default assets/blender/mike_voice.wav || true
 
       - name: render-teach-topic
         run: |
@@ -139,7 +160,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add assets/blender/mike_teach_topic.mp4 assets/blender/mike_voice.wav || true
           if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike teach video: classroom + gestures + cartoon TTS + ambience"
+            git commit -m "Mike: me/you gestures + wider board + longer camera"
             git push
           fi
 
