@@ -2,7 +2,6 @@
 Poses: rest, open, point_left/right/up/down, raise_45/90 L/R/both,
        hand_hip, think_jaw, wave, shrug.
 """
-from __future__ import annotations
 import math
 import bpy
 from mathutils import Euler
