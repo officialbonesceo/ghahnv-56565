@@ -8,6 +8,7 @@ on:
       - "scripts/mike_teach_topic.py"
       - "scripts/mouth_head_vg.py"
       - "scripts/classroom_env.py"
+      - "scripts/mike_hand_gestures.py"
       - "scripts/generate_mike_voice.py"
       - ".github/workflows/blender-mike3d.yml"
 
@@ -30,31 +31,40 @@ jobs:
           if [ -n "$BL_PY" ] && [ -x "$BL_PY" ]; then "$BL_PY" -m pip install numpy 2>/dev/null || true; fi
           python3 -m pip install --user numpy soundfile edge-tts || true
 
-      - name: inject-classroom-mouth-flat
+      - name: inject-classroom-hands-mouth
         run: |
           python3 << 'PY'
           from pathlib import Path
           teach = Path("scripts/mike_teach_topic.py")
           mouth = Path("scripts/mouth_head_vg.py").read_text()
           room = Path("scripts/classroom_env.py").read_text()
+          hands = Path("scripts/mike_hand_gestures.py").read_text()
           t = teach.read_text()
 
-          # Head-VG mouth override at end (later def wins)
+          marker = '\nif __name__ == "__main__":'
+          # Mouth override at end
           if "HEAD_VG" not in t:
-              marker = '\nif __name__ == "__main__":'
               if marker in t:
                   t = t.replace(marker, "\n# --- Head-VG mouth ---\n" + mouth + "\n" + marker, 1)
               else:
                   t = t + "\n" + mouth + "\n"
 
+          # Hands module + call after sequence_body
+          if "animate_teach_hands" not in t:
+              if marker in t:
+                  t = t.replace(marker, "\n# --- teach hands ---\n" + hands + "\n" + marker, 1)
+              # call after body sequence
+              t = t.replace(
+                  "    sequence_body(arm, fps, total)\n",
+                  "    sequence_body(arm, fps, total)\n    animate_teach_hands(arm, fps, total)\n",
+              )
+
           if "build_classroom" not in t:
               mark = "from mathutils import Vector\n"
               if mark in t:
                   t = t.replace(mark, mark + "\n# --- classroom ---\n" + room + "\n", 1)
-              # Rename defs first so call-site replace cannot corrupt them
               t = t.replace("def tripo_studio():", "def tripo_studio_UNUSED():")
               t = t.replace("def setup_tripo_lights():", "def setup_tripo_lights_UNUSED():")
-              # Call sites only (indented in main)
               t = t.replace(
                   "    tripo_studio()",
                   "    build_classroom(['What is a Variable?', 'score = 0', 'name -> value'])",
@@ -63,6 +73,10 @@ jobs:
                   "    setup_tripo_lights()",
                   "    print('CLASSROOM_LIGHTS already set')",
               )
+
+          # Stronger lip-sync envelope cap (mouth more visible)
+          t = t.replace("min(0.55, (v - 0.12) / 0.65)", "min(0.85, (v - 0.08) / 0.55)")
+          t = t.replace("min(0.70, (v - 0.10) / 0.70)", "min(0.85, (v - 0.08) / 0.55)")
 
           t = t.replace('shading.light = "STUDIO"', 'shading.light = "FLAT"')
           t = t.replace("kb.value = 0.0  # disabled warp", "kb.value = env[f]")
@@ -74,7 +88,7 @@ jobs:
           print("INJECTED", teach.stat().st_size)
           PY
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
-          grep -n "build_classroom\|CLASSROOM\|HEAD_VG\|FLAT\|tripo_studio" scripts/mike_teach_topic.py | head -25
+          grep -n "build_classroom\|animate_teach_hands\|HEAD_VG\|FLAT\|HANDS" scripts/mike_teach_topic.py | head -25
 
       - name: assemble-mike-glb
         run: |
@@ -83,15 +97,23 @@ jobs:
           elif [ -f assets/mike/Mike.glb ]; then ls -lh assets/mike/Mike.glb
           else echo "NO GLB" >&2; exit 1; fi
 
-      - name: generate-voice
+      - name: generate-voice-cartoon
         run: |
           mkdir -p assets/blender
           export PYTHONPATH="/usr/lib/python3/dist-packages:${HOME}/.local/lib/python3.12/site-packages:${HOME}/.local/lib/python3.13/site-packages:${PYTHONPATH}"
-          python3 scripts/generate_mike_voice.py \
-            --out assets/blender/mike_voice.wav \
-            --voice am_michael \
-            --text "Hey! I'm Mike. Today let's learn what a variable is. A variable is a box that stores information in a computer program. You give the box a name, like score or age. Then you put a value inside it. Later, you can change what is in the box. That is why it is called variable — it can vary! For example, score equals zero. When you win a point, score becomes one. Variables help programs remember things. Practice naming boxes and putting numbers or words inside. Start small, and you will code with confidence. Keep learning with me!"
+          # Edge neural + rate/pitch for slightly younger/cartoon teach energy
+          edge-tts --voice en-US-GuyNeural --rate=+12% --pitch=+4Hz \
+            --text "Hey! I'm Mike. Today let's learn what a variable is. A variable is a box that stores information in a computer program. You give the box a name, like score or age. Then you put a value inside it. Later, you can change what is in the box. That is why it is called variable — it can vary! For example, score equals zero. When you win a point, score becomes one. Variables help programs remember things. Practice naming boxes and putting numbers or words inside. Start small, and you will code with confidence. Keep learning with me!" \
+            --write-media assets/blender/mike_voice_raw.mp3 || \
+          python3 scripts/generate_mike_voice.py --out assets/blender/mike_voice.wav --voice am_michael --text "Hey! I'm Mike. Today let's learn what a variable is."
+          if [ -f assets/blender/mike_voice_raw.mp3 ]; then
+            # Mild cartoon twist: slight pitch up, tempo-correct
+            ffmpeg -y -i assets/blender/mike_voice_raw.mp3 \
+              -af "asetrate=24000*1.08,aresample=24000,atempo=0.926" \
+              assets/blender/mike_voice.wav
+          fi
           ls -lh assets/blender/mike_voice.wav
+          ffprobe -v error -show_entries format=duration -of default assets/blender/mike_voice.wav || true
 
       - name: render-teach-topic
         run: |
@@ -117,7 +139,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add assets/blender/mike_teach_topic.mp4 assets/blender/mike_voice.wav || true
           if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike classroom: writable board + FLAT look + Head-VG mouth"
+            git commit -m "Mike classroom: hands + green board + cartoon TTS + mouth"
             git push
           fi
 
