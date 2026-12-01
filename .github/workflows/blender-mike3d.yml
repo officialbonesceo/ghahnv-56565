@@ -38,64 +38,40 @@ jobs:
           room = Path("scripts/classroom_env.py").read_text()
           hands = Path("scripts/mike_hand_gestures.py").read_text()
           t = teach.read_text()
-          marker = '\nif __name__ == "__main__":'
+          marker = chr(10) + 'if __name__ == "__main__":'
 
-          # Always inject latest hands before main (override any prior)
           t = t.replace("def animate_teach_hands(", "def animate_teach_hands_OLD(")
           if marker in t:
-              t = t.replace(marker, "\n# --- teach hands (latest) ---\n" + hands + "\n" + marker, 1)
+              t = t.replace(marker, chr(10) + "# --- teach hands ---" + chr(10) + hands + chr(10) + marker, 1)
           if "animate_teach_hands(arm, fps, total)" not in t:
               t = t.replace(
                   "    sequence_body(arm, fps, total)\n",
                   "    sequence_body(arm, fps, total)\n    animate_teach_hands(arm, fps, total)\n",
               )
 
-          if "HEAD_VG" not in t:
-              if marker in t:
-                  t = t.replace(marker, "\n# --- Head-VG mouth ---\n" + mouth + "\n" + marker, 1)
+          if "HEAD_VG" not in t and marker in t:
+              t = t.replace(marker, chr(10) + "# --- Head-VG mouth ---" + chr(10) + mouth + chr(10) + marker, 1)
 
           if "build_classroom" not in t:
               mark = "from mathutils import Vector\n"
               if mark in t:
-                  t = t.replace(mark, mark + "\n# --- classroom ---\n" + room + "\n", 1)
+                  t = t.replace(mark, mark + "# --- classroom ---\n" + room + "\n", 1)
               t = t.replace("def tripo_studio():", "def tripo_studio_UNUSED():")
               t = t.replace("def setup_tripo_lights():", "def setup_tripo_lights_UNUSED():")
-              t = t.replace(
-                  "    tripo_studio()",
-                  "    build_classroom(['What is a Variable?', 'score = 0', 'name -> value'])",
-              )
-              t = t.replace(
-                  "    setup_tripo_lights()",
-                  "    print('CLASSROOM_LIGHTS already set')",
-              )
+              t = t.replace("    tripo_studio()", "    build_classroom(['What is a Variable?', 'score = 0', 'name -> value'])")
+              t = t.replace("    setup_tripo_lights()", "    print('CLASSROOM_LIGHTS already set')")
 
-          # Longer multi-cam for ~33s video
-          old_shots = '''    shots = [
-        (1, Vector((0.2, -5.8, mid.z + 0.25)), mid, 38),
-        (int(fps * 3.5), Vector((0.1, -4.0, mid.z + 0.15)), mid, 40),
-        (int(fps * 5.5), Vector((0.0, -2.9, mid.z + 0.05)), mid, 42),
-        (int(fps * 8.0), Vector((2.3, -2.3, mid.z + 0.1)), mid, 45),
-        (int(fps * 11.0), Vector((0.12, -1.30, head.z)), head, 50),
-        (int(fps * 13.5), Vector((-0.25, -2.5, mid.z + 0.15)), mid + Vector((0, 0, 0.05)), 40),
-        (total, Vector((0.0, -2.8, mid.z + 0.1)), mid, 42),
-    ]'''
-          new_shots = '''    shots = [
-        (1, Vector((0.15, -6.2, mid.z + 0.35)), mid, 36),
-        (int(fps * 2.5), Vector((0.1, -4.6, mid.z + 0.2)), mid, 40),
-        (int(fps * 5.0), Vector((0.05, -3.2, mid.z + 0.08)), mid, 42),
-        (int(fps * 8.0), Vector((2.0, -2.6, mid.z + 0.12)), mid, 44),
-        (int(fps * 11.5), Vector((0.1, -1.55, head.z - 0.02)), head, 48),
-        (int(fps * 15.0), Vector((-1.8, -2.8, mid.z + 0.1)), mid, 42),
-        (int(fps * 19.0), Vector((0.0, -2.6, mid.z + 0.05)), mid, 43),
-        (int(fps * 23.0), Vector((0.15, -1.7, head.z)), head, 50),
-        (int(fps * 27.0), Vector((1.4, -3.0, mid.z + 0.15)), mid, 40),
-        (total, Vector((0.0, -3.0, mid.z + 0.12)), mid, 42),
-    ]'''
-          if old_shots in t:
-              t = t.replace(old_shots, new_shots)
-              print("CAMERA_SHOTS extended")
-          else:
-              print("CAMERA_SHOTS pattern miss — keep existing")
+          # Stretch existing camera key times for longer video
+          for a, b in [
+              ("int(fps * 3.5)", "int(fps * 2.5)"),
+              ("int(fps * 5.5)", "int(fps * 5.0)"),
+              ("int(fps * 8.0)", "int(fps * 9.0)"),
+              ("int(fps * 11.0)", "int(fps * 14.0)"),
+              ("int(fps * 13.5)", "int(fps * 22.0)"),
+              ("Vector((0.2, -5.8, mid.z + 0.25))", "Vector((0.15, -6.2, mid.z + 0.35))"),
+              ("Vector((0.12, -1.30, head.z))", "Vector((0.1, -1.55, head.z))"),
+          ]:
+              t = t.replace(a, b)
 
           t = t.replace("min(0.55, (v - 0.12) / 0.65)", "min(0.85, (v - 0.08) / 0.55)")
           t = t.replace('shading.light = "STUDIO"', 'shading.light = "FLAT"')
@@ -107,7 +83,7 @@ jobs:
           print("INJECTED", teach.stat().st_size)
           PY
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
-          grep -n "point_self\|point_you\|chest_beat\|build_classroom\|CAMERA\|FLAT" scripts/mike_teach_topic.py | head -30
+          grep -n "point_self\|point_you\|chest_beat\|build_classroom\|FLAT" scripts/mike_teach_topic.py | head -25
 
       - name: assemble-mike-glb
         run: |
@@ -123,17 +99,10 @@ jobs:
           edge-tts --voice en-US-GuyNeural --rate=+28% --pitch=+8Hz \
             --text "Hey! I'm Mike. Today let's learn what a variable is. A variable is a box that stores information in a computer program. You give the box a name, like score or age. Then you put a value inside it. Later, you can change what is in the box. That is why it is called variable — it can vary! For example, score equals zero. When you win a point, score becomes one. Variables help programs remember things. Practice naming boxes and putting numbers or words inside. Start small, and you will code with confidence. Keep learning with me!" \
             --write-media assets/blender/mike_voice_raw.mp3
-          ffmpeg -y -i assets/blender/mike_voice_raw.mp3 \
-            -af "asetrate=24000*1.12,aresample=24000,atempo=0.90" \
-            assets/blender/mike_voice_fast.wav
+          ffmpeg -y -i assets/blender/mike_voice_raw.mp3 -af "asetrate=24000*1.12,aresample=24000,atempo=0.90" assets/blender/mike_voice_fast.wav
           DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 assets/blender/mike_voice_fast.wav)
-          ffmpeg -y -f lavfi -i "anoisesrc=color=brown:amplitude=0.015:duration=${DUR}" \
-            -f lavfi -i "sine=frequency=180:sample_rate=24000:duration=${DUR}" \
-            -filter_complex "[1:a]volume=0.008[s];[0:a][s]amix=inputs=2:duration=first,volume=0.35" \
-            assets/blender/ambience.wav
-          ffmpeg -y -i assets/blender/mike_voice_fast.wav -i assets/blender/ambience.wav \
-            -filter_complex "[1:a]volume=0.18[a];[0:a][a]amix=inputs=2:duration=first:dropout_transition=0" \
-            assets/blender/mike_voice.wav
+          ffmpeg -y -f lavfi -i "anoisesrc=color=brown:amplitude=0.015:duration=${DUR}" -f lavfi -i "sine=frequency=180:sample_rate=24000:duration=${DUR}" -filter_complex "[1:a]volume=0.008[s];[0:a][s]amix=inputs=2:duration=first,volume=0.35" assets/blender/ambience.wav
+          ffmpeg -y -i assets/blender/mike_voice_fast.wav -i assets/blender/ambience.wav -filter_complex "[1:a]volume=0.18[a];[0:a][a]amix=inputs=2:duration=first:dropout_transition=0" assets/blender/mike_voice.wav
           ls -lh assets/blender/mike_voice.wav
 
       - name: render-teach-topic
@@ -160,7 +129,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add assets/blender/mike_teach_topic.mp4 assets/blender/mike_voice.wav || true
           if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike: me/you gestures + wider board + longer camera"
+            git commit -m "Mike: me/you gestures + wider board + camera"
             git push
           fi
 
