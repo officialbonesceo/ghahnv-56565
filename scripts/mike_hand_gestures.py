@@ -1,7 +1,4 @@
-"""Reusable Mike teach gesture library.
-Poses: rest, open, point_left/right/up/down, raise_45/90 L/R/both,
-       hand_hip, think_jaw, wave, shrug.
-"""
+"""Reusable Mike teach gesture library + script-timed me/you beats."""
 import math
 import bpy
 from mathutils import Euler
@@ -30,20 +27,20 @@ def _r(*deg):
 
 POSES = {
     "rest": (_r(0, 0, 0), _r(0, 0, 0), _r(0, 0, 0), _r(0, 0, 0)),
-    "open": (_r(-10, 0, 35), _r(-10, 0, -35), _r(-15, 0, 0), _r(-15, 0, 0)),
-    "point_right": (_r(0, 0, 10), _r(-40, 5, -50), _r(0, 0, 0), _r(-35, 0, 0)),
-    "point_left": (_r(-40, -5, 50), _r(0, 0, -10), _r(-35, 0, 0), _r(0, 0, 0)),
-    "point_up": (_r(0, 0, 15), _r(-20, 0, -25), _r(0, 0, 0), _r(-70, 0, 0)),
-    "point_down": (_r(0, 0, 10), _r(25, 0, -30), _r(0, 0, 0), _r(20, 0, 0)),
-    "raise_45_r": (_r(0, 0, 5), _r(-15, 0, -45), _r(0, 0, 0), _r(-20, 0, 0)),
-    "raise_45_l": (_r(-15, 0, 45), _r(0, 0, -5), _r(-20, 0, 0), _r(0, 0, 0)),
-    "raise_90_r": (_r(0, 0, 5), _r(-10, 0, -80), _r(0, 0, 0), _r(-25, 0, 0)),
-    "raise_90_l": (_r(-10, 0, 80), _r(0, 0, -5), _r(-25, 0, 0), _r(0, 0, 0)),
-    "raise_both": (_r(-10, 0, 75), _r(-10, 0, -75), _r(-15, 0, 0), _r(-15, 0, 0)),
-    "hand_hip": (_r(40, 10, 25), _r(-10, 0, -20), _r(50, 0, 0), _r(-10, 0, 0)),
-    "think_jaw": (_r(0, 0, 15), _r(-55, 20, -15), _r(0, 0, 0), _r(-70, 30, 0)),
-    "wave_r": (_r(0, 0, 5), _r(-20, 0, -70), _r(0, 0, 0), _r(-40, 0, 25)),
-    "shrug": (_r(-25, 0, 50), _r(-25, 0, -50), _r(-30, 0, 0), _r(-30, 0, 0)),
+    "open": (_r(-10, 0, 32), _r(-10, 0, -32), _r(-12, 0, 0), _r(-12, 0, 0)),
+    "wave_r": (_r(0, 0, 5), _r(-15, 0, -70), _r(0, 0, 0), _r(-35, 0, 20)),
+    "point_self": (_r(0, 0, 8), _r(-55, 18, -22), _r(0, 0, 0), _r(-48, 25, 0)),
+    "chest_beat": (_r(0, 0, 8), _r(-62, 12, -18), _r(0, 0, 0), _r(-55, 18, 0)),
+    "point_you": (_r(0, 0, 8), _r(-58, 5, -12), _r(0, 0, 0), _r(-42, 0, 0)),
+    "point_right": (_r(0, 0, 8), _r(-38, 8, -55), _r(0, 0, 0), _r(-32, 0, 0)),
+    "point_left": (_r(-38, -8, 55), _r(0, 0, -8), _r(-32, 0, 0), _r(0, 0, 0)),
+    "point_up": (_r(0, 0, 10), _r(-18, 0, -28), _r(0, 0, 0), _r(-75, 0, 0)),
+    "point_board": (_r(0, 0, 5), _r(-30, -10, -40), _r(0, 0, 0), _r(-25, -5, 0)),
+    "raise_45_r": (_r(0, 0, 5), _r(-12, 0, -48), _r(0, 0, 0), _r(-18, 0, 0)),
+    "raise_both": (_r(-8, 0, 72), _r(-8, 0, -72), _r(-12, 0, 0), _r(-12, 0, 0)),
+    "hand_hip": (_r(42, 12, 28), _r(-8, 0, -18), _r(48, 0, 0), _r(-8, 0, 0)),
+    "think_jaw": (_r(0, 0, 12), _r(-52, 22, -12), _r(0, 0, 0), _r(-68, 28, 0)),
+    "shrug": (_r(-22, 0, 48), _r(-22, 0, -48), _r(-28, 0, 0), _r(-28, 0, 0)),
 }
 
 def apply_pose(arm, pose_name, frame):
@@ -61,17 +58,22 @@ def animate_teach_hands(arm, fps, total):
     if not arm.animation_data:
         arm.animation_data_create()
     beats = [
-        (0.3, "rest"), (1.5, "wave_r"), (3.0, "open"), (5.5, "rest"),
-        (7.5, "point_right"), (10.0, "rest"), (12.0, "raise_45_r"), (14.5, "open"),
-        (17.0, "think_jaw"), (19.5, "rest"), (21.5, "point_up"), (24.0, "raise_both"),
-        (26.5, "rest"), (28.5, "hand_hip"), (31.0, "point_left"), (33.5, "shrug"),
-        (36.0, "open"), (38.5, "rest"),
+        (0.2, "rest"), (1.0, "wave_r"), (2.2, "point_self"), (3.0, "chest_beat"),
+        (3.6, "open"), (5.0, "rest"), (6.5, "point_board"), (8.0, "open"),
+        (9.5, "point_you"), (11.0, "open"), (12.5, "point_you"), (14.0, "think_jaw"),
+        (15.5, "point_you"), (17.0, "open"), (18.5, "point_board"), (20.0, "raise_45_r"),
+        (21.5, "open"), (23.0, "point_self"), (24.5, "rest"), (26.0, "point_you"),
+        (27.5, "chest_beat"), (28.5, "point_you"), (30.0, "open"), (31.5, "wave_r"),
+        (32.5, "rest"),
     ]
     for sec, name in beats:
         f = max(1, int(sec * fps))
         if f > total:
             break
         apply_pose(arm, name, f)
+        if name == "chest_beat" and f + 4 <= total:
+            apply_pose(arm, "point_self", f + 4)
+            apply_pose(arm, "chest_beat", f + 8)
         print("HAND", name, "f", f)
     apply_pose(arm, "rest", total)
     try:
@@ -79,4 +81,4 @@ def animate_teach_hands(arm, fps, total):
         arm["mike_teach_hands"] = "Mike_TeachHands"
     except Exception:
         pass
-    print("HANDS library poses", len(POSES), "beats", len(beats))
+    print("HANDS me/you beats", len(beats), "poses", len(POSES))
