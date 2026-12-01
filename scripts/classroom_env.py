@@ -1,4 +1,4 @@
-# Classroom — green board with ON-BOARD chalk text (mesh), wood floor, yellow wall.
+# Classroom — green board, ON-BOARD chalk (mesh), full text fit
 import math
 import bpy
 
@@ -40,7 +40,7 @@ def classroom_mat(name, rgb, roughness=0.9):
 
 def build_classroom(board_text_lines=None):
     if board_text_lines is None:
-        board_text_lines = ["What is a Variable?", "score = 0", "name  ->  value"]
+        board_text_lines = ["What is a Variable?", "score = 0", "name -> value"]
 
     bpy.ops.mesh.primitive_plane_add(size=28, location=(0, 0.8, 0))
     floor = bpy.context.active_object
@@ -63,13 +63,13 @@ def build_classroom(board_text_lines=None):
     bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 4.35, 2.15))
     frame = bpy.context.active_object
     frame.name = "BoardFrame"
-    frame.scale = (2.70, 0.08, 1.40)
+    frame.scale = (3.05, 0.08, 1.45)
     frame.data.materials.append(classroom_mat("FrameWood", (0.72, 0.48, 0.24), 0.55))
 
     bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 4.28, 2.20))
     board = bpy.context.active_object
     board.name = "ChalkBoard"
-    board.scale = (2.45, 1.0, 1.25)
+    board.scale = (2.85, 1.0, 1.30)
     board.rotation_euler = (math.radians(90), 0, 0)
     board.data.materials.append(classroom_mat("ChalkGreen", (0.16, 0.45, 0.32), 0.95))
     board["writable"] = True
@@ -77,9 +77,9 @@ def build_classroom(board_text_lines=None):
     bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 4.25, 0.82))
     ledge = bpy.context.active_object
     ledge.name = "BoardLedge"
-    ledge.scale = (2.55, 0.12, 0.045)
+    ledge.scale = (2.95, 0.12, 0.045)
     ledge.data.materials.append(classroom_mat("LedgeWood", (0.75, 0.52, 0.26), 0.5))
-    for x, col in ((-0.45, (0.95, 0.95, 0.95)), (0.15, (0.9, 0.3, 0.3)), (0.45, (0.3, 0.4, 0.9))):
+    for x, col in ((-0.5, (0.95, 0.95, 0.95)), (0.1, (0.9, 0.3, 0.3)), (0.45, (0.3, 0.4, 0.9))):
         bpy.ops.mesh.primitive_cube_add(size=1, location=(x, 4.18, 0.88))
         c = bpy.context.active_object
         c.name = "Chalk"
@@ -88,13 +88,13 @@ def build_classroom(board_text_lines=None):
 
     chalk_mat = classroom_mat("ChalkInk", (0.97, 0.97, 0.94), 0.3)
     for i, line in enumerate(board_text_lines[:4]):
-        z = 2.70 - i * 0.30
-        x = -1.05
+        z = 2.72 - i * 0.32
+        x = -1.25
         bpy.ops.object.text_add(location=(x, 4.26, z))
         txt = bpy.context.active_object
         txt.name = "BoardText_%d" % i
         txt.data.body = line
-        txt.data.size = 0.28 if i == 0 else 0.20
+        txt.data.size = 0.24 if i == 0 else 0.18
         txt.data.extrude = 0.004
         txt.rotation_euler = (math.radians(90), 0, 0)
         try:
@@ -124,5 +124,5 @@ def build_classroom(board_text_lines=None):
     except Exception:
         pass
     world.color = (0.48, 0.42, 0.32)
-    print("CLASSROOM board text ON green mesh")
+    print("CLASSROOM wider board full text")
     return board
