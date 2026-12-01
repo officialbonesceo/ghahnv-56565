@@ -1,16 +1,19 @@
 name: blender-mike3d-test
 
+# ONLY these start a render:
+# - push to data/force_blender3d.tick
+# - manual workflow_dispatch
+# Script edits alone do NOT trigger (avoids multi-run spam).
 on:
   workflow_dispatch:
   push:
     paths:
       - "data/force_blender3d.tick"
-      - "scripts/mike_teach_topic.py"
-      - "scripts/mouth_head_vg.py"
-      - "scripts/classroom_env.py"
-      - "scripts/mike_hand_gestures.py"
-      - "scripts/generate_mike_voice.py"
-      - ".github/workflows/blender-mike3d.yml"
+
+# One render at a time; newer run cancels older in-progress
+concurrency:
+  group: blender-mike3d-main
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -55,9 +58,6 @@ jobs:
                   "    sequence_body(arm, fps, total)\n",
                   "    sequence_body(arm, fps, total)\n    animate_teach_hands(arm, fps, total)\n",
               )
-          else:
-              # refresh hands module body if already present: force re-inject by replacing file section is hard; rely on new file content at inject time when not present
-              pass
 
           if "build_classroom" not in t:
               mark = "from mathutils import Vector\n"
@@ -98,11 +98,9 @@ jobs:
         run: |
           mkdir -p assets/blender
           export PYTHONPATH="/usr/lib/python3/dist-packages:${HOME}/.local/lib/python3.12/site-packages:${HOME}/.local/lib/python3.13/site-packages:${PYTHONPATH}"
-          # Faster, brighter cartoon teach voice
           edge-tts --voice en-US-GuyNeural --rate=+28% --pitch=+8Hz \
             --text "Hey! I'm Mike. Today let's learn what a variable is. A variable is a box that stores information in a computer program. You give the box a name, like score or age. Then you put a value inside it. Later, you can change what is in the box. That is why it is called variable — it can vary! For example, score equals zero. When you win a point, score becomes one. Variables help programs remember things. Practice naming boxes and putting numbers or words inside. Start small, and you will code with confidence. Keep learning with me!" \
             --write-media assets/blender/mike_voice_raw.mp3
-          # Cartoon pitch + speed, then soft classroom ambience under voice
           ffmpeg -y -i assets/blender/mike_voice_raw.mp3 \
             -af "asetrate=24000*1.12,aresample=24000,atempo=0.90" \
             assets/blender/mike_voice_fast.wav
@@ -141,7 +139,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add assets/blender/mike_teach_topic.mp4 assets/blender/mike_voice.wav || true
           if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike: gesture lib + board text on green + fast cartoon TTS + ambience"
+            git commit -m "Mike teach video: classroom + gestures + cartoon TTS + ambience"
             git push
           fi
 
