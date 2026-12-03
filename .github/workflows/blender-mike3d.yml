@@ -16,7 +16,7 @@ permissions:
 jobs:
   render3d:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
 
@@ -29,7 +29,49 @@ jobs:
           if [ -n "$BL_PY" ] && [ -x "$BL_PY" ]; then "$BL_PY" -m pip install numpy 2>/dev/null || true; fi
           python3 -m pip install --user numpy soundfile edge-tts || true
 
-      - name: inject-classroom-hands-mouth-camera
+      - name: topic-and-script
+        run: |
+          mkdir -p assets/blender data
+          # Prefer seed_topic if active, else demo variable topic (wired like main engine)
+          python3 << 'PY'
+          import json
+          from pathlib import Path
+          seed = Path("data/seed_topic.json")
+          topic = {
+            "title": "What is a Variable?",
+            "extract": "A variable is a named box that stores data in a computer program. You give the box a name like score or age. Then you put a value inside it. Later you can change what is in the box. That is why it is called variable.",
+            "bg": "classroom",
+            "topic_source": "blender3d_demo"
+          }
+          if seed.exists():
+            try:
+              d = json.loads(seed.read_text())
+              if not d.get("disabled") and d.get("title") and len((d.get("extract") or "")) > 40:
+                topic = d
+                print("USING_SEED", topic["title"])
+            except Exception as e:
+              print("seed skip", e)
+          Path("topic.json").write_text(json.dumps(topic, indent=2))
+          title = topic.get("title") or "What is a Variable?"
+          extract = (topic.get("extract") or "").strip()
+          script = (
+            f"Hey! I'm Mike. Today let's learn {title}. "
+            f"{extract} "
+            f"For example, score equals zero. When you win a point, score becomes one. "
+            f"Practice naming boxes and putting numbers or words inside. "
+            f"Start small, and you will code with confidence. Keep learning with me!"
+          )
+          Path("script.txt").write_text(script.strip() + "\n")
+          Path("assets/blender/board_lines.txt").write_text(
+            title + "\nscore = 0\nname -> value\n"
+          )
+          print("TOPIC", title)
+          print("SCRIPT_WORDS", len(script.split()))
+          PY
+          cat topic.json
+          head -c 280 script.txt; echo
+
+      - name: inject-dual-env-hands-mouth
         run: |
           python3 << 'PY'
           from pathlib import Path
@@ -43,10 +85,20 @@ jobs:
           t = t.replace("def animate_teach_hands(", "def animate_teach_hands_OLD(")
           if marker in t:
               t = t.replace(marker, chr(10) + "# --- teach hands ---" + chr(10) + hands + chr(10) + marker, 1)
-          if "animate_teach_hands(arm, fps, total)" not in t:
+          # call with script from file
+          if "animate_teach_hands(arm, fps, total)" in t and "script=" not in t:
+              t = t.replace(
+                  "    sequence_body(arm, fps, total)\n    animate_teach_hands(arm, fps, total)\n",
+                  "    sequence_body(arm, fps, total)\n"
+                  "    _scr = Path('script.txt').read_text() if Path('script.txt').exists() else ''\n"
+                  "    animate_teach_hands(arm, fps, total, script=_scr, topic=topic)\n",
+              )
+          elif "animate_teach_hands(arm, fps, total)" not in t:
               t = t.replace(
                   "    sequence_body(arm, fps, total)\n",
-                  "    sequence_body(arm, fps, total)\n    animate_teach_hands(arm, fps, total)\n",
+                  "    sequence_body(arm, fps, total)\n"
+                  "    _scr = Path('script.txt').read_text() if Path('script.txt').exists() else ''\n"
+                  "    animate_teach_hands(arm, fps, total, script=_scr, topic=topic)\n",
               )
 
           if "HEAD_VG" not in t and marker in t:
@@ -58,10 +110,22 @@ jobs:
                   t = t.replace(mark, mark + "# --- classroom ---\n" + room + "\n", 1)
               t = t.replace("def tripo_studio():", "def tripo_studio_UNUSED():")
               t = t.replace("def setup_tripo_lights():", "def setup_tripo_lights_UNUSED():")
-              t = t.replace("    tripo_studio()", "    build_classroom(['What is a Variable?', 'score = 0', 'name -> value'])")
-              t = t.replace("    setup_tripo_lights()", "    print('CLASSROOM_LIGHTS already set')")
+              # env switch via MIKE_ENV
+              t = t.replace(
+                  "    tripo_studio()",
+                  "    import os as _os\n"
+                  "    _lines = ['What is a Variable?', 'score = 0', 'name -> value']\n"
+                  "    try:\n"
+                  "        _p = Path('assets/blender/board_lines.txt')\n"
+                  "        if _p.exists(): _lines = [x for x in _p.read_text().splitlines() if x.strip()][:4]\n"
+                  "    except Exception: pass\n"
+                  "    if _os.environ.get('MIKE_ENV', 'classroom') == 'studio':\n"
+                  "        build_studio(_lines)\n"
+                  "    else:\n"
+                  "        build_classroom(_lines)\n",
+              )
+              t = t.replace("    setup_tripo_lights()", "    print('ENV_LIGHTS set')")
 
-          # Stretch existing camera key times for longer video
           for a, b in [
               ("int(fps * 3.5)", "int(fps * 2.5)"),
               ("int(fps * 5.5)", "int(fps * 5.0)"),
@@ -79,11 +143,12 @@ jobs:
           t = t.replace("walk_end = int(fps * 3)", "walk_end = 1")
           t = t.replace("walk_end = int(fps * 2)", "walk_end = 1")
           t = t.replace("kb = ensure_mouth_shape_key(body)", "kb = ensure_mouth_shape_key(body, arm)")
+          # ensure Path imported in main scope - teach already uses Path
           teach.write_text(t)
           print("INJECTED", teach.stat().st_size)
           PY
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
-          grep -n "point_self\|point_you\|chest_beat\|build_classroom\|FLAT" scripts/mike_teach_topic.py | head -25
+          grep -n "build_classroom\|build_studio\|MIKE_ENV\|script-driven\|animate_teach_hands\|FLAT" scripts/mike_teach_topic.py | head -30
 
       - name: assemble-mike-glb
         run: |
@@ -92,53 +157,75 @@ jobs:
           elif [ -f assets/mike/Mike.glb ]; then ls -lh assets/mike/Mike.glb
           else echo "NO GLB" >&2; exit 1; fi
 
-      - name: generate-voice-cartoon-ambience
+      - name: generate-voice
         run: |
           mkdir -p assets/blender
           export PYTHONPATH="/usr/lib/python3/dist-packages:${HOME}/.local/lib/python3.12/site-packages:${HOME}/.local/lib/python3.13/site-packages:${PYTHONPATH}"
-          edge-tts --voice en-US-GuyNeural --rate=+28% --pitch=+8Hz \
-            --text "Hey! I'm Mike. Today let's learn what a variable is. A variable is a box that stores information in a computer program. You give the box a name, like score or age. Then you put a value inside it. Later, you can change what is in the box. That is why it is called variable — it can vary! For example, score equals zero. When you win a point, score becomes one. Variables help programs remember things. Practice naming boxes and putting numbers or words inside. Start small, and you will code with confidence. Keep learning with me!" \
-            --write-media assets/blender/mike_voice_raw.mp3
+          SCRIPT=$(cat script.txt)
+          edge-tts --voice en-US-GuyNeural --rate=+28% --pitch=+8Hz --text "$SCRIPT" --write-media assets/blender/mike_voice_raw.mp3
           ffmpeg -y -i assets/blender/mike_voice_raw.mp3 -af "asetrate=24000*1.12,aresample=24000,atempo=0.90" assets/blender/mike_voice_fast.wav
           DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 assets/blender/mike_voice_fast.wav)
           ffmpeg -y -f lavfi -i "anoisesrc=color=brown:amplitude=0.015:duration=${DUR}" -f lavfi -i "sine=frequency=180:sample_rate=24000:duration=${DUR}" -filter_complex "[1:a]volume=0.008[s];[0:a][s]amix=inputs=2:duration=first,volume=0.35" assets/blender/ambience.wav
           ffmpeg -y -i assets/blender/mike_voice_fast.wav -i assets/blender/ambience.wav -filter_complex "[1:a]volume=0.18[a];[0:a][a]amix=inputs=2:duration=first:dropout_transition=0" assets/blender/mike_voice.wav
           ls -lh assets/blender/mike_voice.wav
 
-      - name: render-teach-topic
+      - name: render-classroom
         run: |
           mkdir -p assets/blender
           if [ -f assets/mike/Mikeanim.glb ]; then GLB=assets/mike/Mikeanim.glb; else GLB=assets/mike/Mike.glb; fi
           export PYTHONPATH="/usr/lib/python3/dist-packages:${HOME}/.local/lib/python3.12/site-packages:${HOME}/.local/lib/python3.13/site-packages:${PYTHONPATH}"
-          BL_PY=$(blender -b --python-expr "import sys; print(sys.executable)" 2>/dev/null | tail -1 || true)
-          if [ -n "$BL_PY" ] && [ -x "$BL_PY" ]; then "$BL_PY" -m pip install numpy 2>/dev/null || true; fi
-          rm -f assets/blender/mike_teach_topic.mp4
-          xvfb-run -a env PYTHONPATH="$PYTHONPATH" blender -b -noaudio -P scripts/mike_teach_topic.py -- \
+          TOPIC=$(python3 -c "import json; print(json.load(open('topic.json')).get('title',''))")
+          LINE=$(python3 -c "import json; e=json.load(open('topic.json')).get('extract',''); print((e.split('.')[0]+'.')[:80])")
+          export MIKE_ENV=classroom
+          xvfb-run -a env PYTHONPATH="$PYTHONPATH" MIKE_ENV=classroom blender -b -noaudio -P scripts/mike_teach_topic.py -- \
             --glb "$GLB" \
-            --out assets/blender/mike_teach_topic.mp4 \
+            --out assets/blender/mike_classroom.mp4 \
             --voice assets/blender/mike_voice.wav \
             --width 720 --height 1280 --fps 24 --seconds 40 \
-            --topic "What is a Variable?" \
-            --line "A named box that stores data in code."
-          ls -lh assets/blender/mike_teach_topic.mp4
-          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_type -of default assets/blender/mike_teach_topic.mp4 || true
+            --topic "$TOPIC" \
+            --line "$LINE"
+          ls -lh assets/blender/mike_classroom.mp4
+          ffprobe -v error -show_entries format=duration -of default assets/blender/mike_classroom.mp4 || true
+
+      - name: render-studio
+        run: |
+          if [ -f assets/mike/Mikeanim.glb ]; then GLB=assets/mike/Mikeanim.glb; else GLB=assets/mike/Mike.glb; fi
+          export PYTHONPATH="/usr/lib/python3/dist-packages:${HOME}/.local/lib/python3.12/site-packages:${HOME}/.local/lib/python3.13/site-packages:${PYTHONPATH}"
+          TOPIC=$(python3 -c "import json; print(json.load(open('topic.json')).get('title',''))")
+          LINE=$(python3 -c "import json; e=json.load(open('topic.json')).get('extract',''); print((e.split('.')[0]+'.')[:80])")
+          export MIKE_ENV=studio
+          xvfb-run -a env PYTHONPATH="$PYTHONPATH" MIKE_ENV=studio blender -b -noaudio -P scripts/mike_teach_topic.py -- \
+            --glb "$GLB" \
+            --out assets/blender/mike_studio.mp4 \
+            --voice assets/blender/mike_voice.wav \
+            --width 720 --height 1280 --fps 24 --seconds 40 \
+            --topic "$TOPIC" \
+            --line "$LINE"
+          ls -lh assets/blender/mike_studio.mp4
+          ffprobe -v error -show_entries format=duration -of default assets/blender/mike_studio.mp4 || true
 
       - name: commit-output
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/blender/mike_teach_topic.mp4 assets/blender/mike_voice.wav || true
+          git add assets/blender/mike_classroom.mp4 assets/blender/mike_studio.mp4 assets/blender/mike_voice.wav topic.json script.txt || true
+          # also keep legacy name as classroom copy for old links
+          cp -f assets/blender/mike_classroom.mp4 assets/blender/mike_teach_topic.mp4 2>/dev/null || true
+          git add assets/blender/mike_teach_topic.mp4 || true
           if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike: me/you gestures + wider board + camera"
+            git commit -m "Mike dual env: classroom + studio, script gestures, topic.json"
             git push
           fi
 
       - name: pack
         uses: actions/upload-artifact@v4
         with:
-          name: mike-teach-topic
+          name: mike-teach-dual
           path: |
-            assets/blender/mike_teach_topic.mp4
+            assets/blender/mike_classroom.mp4
+            assets/blender/mike_studio.mp4
             assets/blender/mike_voice.wav
+            topic.json
+            script.txt
           if-no-files-found: error
           retention-days: 7
