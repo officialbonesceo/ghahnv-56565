@@ -1,5 +1,5 @@
-"""Script-driven Mike teach gestures — no fixed beat table.
-Parses script text: I/me -> self/chest, you -> camera, board words -> point_board, etc.
+"""Script-driven Mike gestures — front-safe Mixamo arm axes (no behind-body).
+Mixamo local: X mostly forward/back swing, Z out-to-side. Keep hands in FRONT of torso.
 """
 import math
 import random
@@ -23,28 +23,31 @@ def _kf(pb, frame, xyz):
     if pb is None:
         return
     pb.rotation_mode = "XYZ"
-    pb.rotation_euler = Euler(xyz, "XYZ")
+    x, y, z = xyz
+    x = max(math.radians(-95), min(math.radians(40), x))
+    z = max(math.radians(-85), min(math.radians(85), z))
+    pb.rotation_euler = Euler((x, y, z), "XYZ")
     pb.keyframe_insert(data_path="rotation_euler", frame=int(frame))
 
 def _r(*deg):
     return tuple(math.radians(d) for d in deg)
 
 POSES = {
-    "rest": (_r(0, 0, 0), _r(0, 0, 0), _r(0, 0, 0), _r(0, 0, 0)),
-    "open": (_r(-10, 0, 32), _r(-10, 0, -32), _r(-12, 0, 0), _r(-12, 0, 0)),
-    "wave_r": (_r(0, 0, 5), _r(-15, 0, -70), _r(0, 0, 0), _r(-35, 0, 20)),
-    "point_self": (_r(0, 0, 8), _r(-55, 18, -22), _r(0, 0, 0), _r(-48, 25, 0)),
-    "chest_beat": (_r(0, 0, 8), _r(-62, 12, -18), _r(0, 0, 0), _r(-55, 18, 0)),
-    "point_you": (_r(0, 0, 8), _r(-58, 5, -12), _r(0, 0, 0), _r(-42, 0, 0)),
-    "point_right": (_r(0, 0, 8), _r(-38, 8, -55), _r(0, 0, 0), _r(-32, 0, 0)),
-    "point_left": (_r(-38, -8, 55), _r(0, 0, -8), _r(-32, 0, 0), _r(0, 0, 0)),
-    "point_up": (_r(0, 0, 10), _r(-18, 0, -28), _r(0, 0, 0), _r(-75, 0, 0)),
-    "point_board": (_r(0, 0, 5), _r(-30, -10, -40), _r(0, 0, 0), _r(-25, -5, 0)),
-    "raise_45_r": (_r(0, 0, 5), _r(-12, 0, -48), _r(0, 0, 0), _r(-18, 0, 0)),
-    "raise_both": (_r(-8, 0, 72), _r(-8, 0, -72), _r(-12, 0, 0), _r(-12, 0, 0)),
-    "hand_hip": (_r(42, 12, 28), _r(-8, 0, -18), _r(48, 0, 0), _r(-8, 0, 0)),
-    "think_jaw": (_r(0, 0, 12), _r(-52, 22, -12), _r(0, 0, 0), _r(-68, 28, 0)),
-    "shrug": (_r(-22, 0, 48), _r(-22, 0, -48), _r(-28, 0, 0), _r(-28, 0, 0)),
+    "rest": (_r(-8, 0, 8), _r(-8, 0, -8), _r(-10, 0, 0), _r(-10, 0, 0)),
+    "open": (_r(-18, 0, 28), _r(-18, 0, -28), _r(-15, 0, 0), _r(-15, 0, 0)),
+    "wave_r": (_r(-10, 0, 10), _r(-75, 10, -25), _r(-8, 0, 0), _r(-25, 0, 15)),
+    "point_self": (_r(-12, 0, 12), _r(-45, 5, -35), _r(-10, 0, 0), _r(-55, 15, 5)),
+    "chest_beat": (_r(-12, 0, 12), _r(-50, 0, -30), _r(-10, 0, 0), _r(-60, 10, 0)),
+    "point_you": (_r(-12, 0, 10), _r(-70, 0, -15), _r(-8, 0, 0), _r(-35, 0, 0)),
+    "point_right": (_r(-10, 0, 8), _r(-35, 5, -55), _r(-8, 0, 0), _r(-25, 0, 0)),
+    "point_left": (_r(-35, -5, 55), _r(-10, 0, -8), _r(-25, 0, 0), _r(-8, 0, 0)),
+    "point_up": (_r(-10, 0, 10), _r(-20, 0, -20), _r(-8, 0, 0), _r(-70, 0, 0)),
+    "point_board": (_r(-12, 0, 8), _r(-40, -5, -35), _r(-8, 0, 0), _r(-30, -5, 0)),
+    "raise_45_r": (_r(-10, 0, 8), _r(-55, 0, -40), _r(-8, 0, 0), _r(-20, 0, 0)),
+    "raise_both": (_r(-55, 0, 40), _r(-55, 0, -40), _r(-15, 0, 0), _r(-15, 0, 0)),
+    "hand_hip": (_r(15, 5, 25), _r(-15, 0, -15), _r(35, 0, 5), _r(-12, 0, 0)),
+    "think_jaw": (_r(-10, 0, 12), _r(-65, 15, -20), _r(-8, 0, 0), _r(-55, 25, 5)),
+    "shrug": (_r(-30, 0, 40), _r(-30, 0, -40), _r(-25, 0, 0), _r(-25, 0, 0)),
 }
 
 RULES = [
@@ -69,6 +72,26 @@ def apply_pose(arm, pose_name, frame):
     _kf(_bone(arm, FORE_L), frame, fl)
     _kf(_bone(arm, FORE_R), frame, fr)
 
+def _mute_body_arm_channels(arm):
+    if not arm or not arm.animation_data:
+        return
+    for track in arm.animation_data.nla_tracks:
+        for strip in track.strips:
+            act = strip.action
+            if act is None:
+                continue
+            try:
+                for fc in list(getattr(act, "fcurves", []) or []):
+                    dp = fc.data_path or ""
+                    if "LeftArm" in dp or "RightArm" in dp or "LeftForeArm" in dp or "RightForeArm" in dp:
+                        try:
+                            act.fcurves.remove(fc)
+                        except Exception:
+                            fc.mute = True
+            except Exception:
+                pass
+    print("HANDS muted body arm channels")
+
 def _script_to_beats(script, total_sec, seed=None):
     if seed is not None:
         random.seed(seed)
@@ -76,15 +99,11 @@ def _script_to_beats(script, total_sec, seed=None):
     if not text:
         return [(0.3, "wave_r"), (2.0, "open"), (total_sec * 0.5, "point_you"), (total_sec - 1.0, "wave_r")]
     chunks = re.split(r"(?<=[.!?])\s+|\n+", text)
-    chunks = [c.strip() for c in chunks if c.strip()]
-    if not chunks:
-        chunks = [text]
+    chunks = [c.strip() for c in chunks if c.strip()] or [text]
     weights = [max(1, len(c.split())) for c in chunks]
     total_w = sum(weights) or 1
-    beats = []
+    beats = [(0.2, "rest"), (0.8 + random.uniform(-0.1, 0.15), "wave_r")]
     t = 0.4
-    beats.append((0.2, "rest"))
-    beats.append((0.8 + random.uniform(-0.15, 0.2), "wave_r"))
     for chunk, w in zip(chunks, weights):
         dur = (w / total_w) * max(1.0, total_sec - 2.5)
         low = chunk.lower()
@@ -93,16 +112,14 @@ def _script_to_beats(script, total_sec, seed=None):
             if re.search(pat, low):
                 pose = p
                 break
-        jt = t + random.uniform(0.15, min(0.9, dur * 0.35))
+        jt = t + random.uniform(0.15, min(0.85, dur * 0.35))
         beats.append((jt, pose))
         if pose == "chest_beat":
-            beats.append((jt + 0.25, "point_self"))
-            beats.append((jt + 0.5, "chest_beat"))
-        elif pose == "point_you" and random.random() < 0.35:
-            beats.append((jt + random.uniform(0.6, 1.2), "open"))
+            beats.append((jt + 0.28, "point_self"))
+            beats.append((jt + 0.55, "chest_beat"))
         t += dur
     beats.append((max(t, total_sec - 1.2), "wave_r"))
-    beats.append((total_sec - 0.3, "rest"))
+    beats.append((total_sec - 0.25, "rest"))
     beats.sort(key=lambda x: x[0])
     cleaned, last_t = [], -99
     for sec, name in beats:
@@ -118,21 +135,20 @@ def animate_teach_hands(arm, fps, total, script=None, topic=None):
         return
     if not arm.animation_data:
         arm.animation_data_create()
+    _mute_body_arm_channels(arm)
     total_sec = max(1.0, total / float(fps))
-    seed_src = (script or "") + (topic or "")
-    seed = hash(seed_src) % (2**32)
+    seed = hash((script or "") + (topic or "")) % (2**32)
     beats = _script_to_beats(script or "", total_sec, seed=seed)
     for sec, name in beats:
         f = max(1, int(sec * fps))
         if f > total:
             break
         apply_pose(arm, name, f)
-        print("HAND", name, "f", f, "t", round(sec, 2))
+        print("HAND", name, "f", f)
     apply_pose(arm, "rest", total)
     try:
         arm["mike_gesture_lib"] = ",".join(POSES.keys())
-        arm["mike_teach_hands"] = "Mike_TeachHands_script"
-        arm["mike_gesture_seed"] = str(seed)
+        arm["mike_teach_hands"] = "front_safe_v18"
     except Exception:
         pass
-    print("HANDS script-driven beats", len(beats), "poses", len(POSES), "seed", seed)
+    print("HANDS front-safe beats", len(beats), "seed", seed)
