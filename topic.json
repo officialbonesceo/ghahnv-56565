@@ -1,0 +1,6 @@
+{
+  "title": "What is a Variable?",
+  "extract": "A variable is a named box that stores data in a computer program. You give the box a name like score or age. Then you put a value inside it. Later you can change what is in the box. That is why it is called variable.",
+  "bg": "classroom",
+  "topic_source": "blender3d_demo"
+}
