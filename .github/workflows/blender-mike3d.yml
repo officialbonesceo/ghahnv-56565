@@ -32,7 +32,6 @@ jobs:
       - name: topic-and-script
         run: |
           mkdir -p assets/blender data
-          # Prefer seed_topic if active, else demo variable topic (wired like main engine)
           python3 << 'PY'
           import json
           from pathlib import Path
@@ -85,7 +84,6 @@ jobs:
           t = t.replace("def animate_teach_hands(", "def animate_teach_hands_OLD(")
           if marker in t:
               t = t.replace(marker, chr(10) + "# --- teach hands ---" + chr(10) + hands + chr(10) + marker, 1)
-          # call with script from file
           if "animate_teach_hands(arm, fps, total)" in t and "script=" not in t:
               t = t.replace(
                   "    sequence_body(arm, fps, total)\n    animate_teach_hands(arm, fps, total)\n",
@@ -110,7 +108,6 @@ jobs:
                   t = t.replace(mark, mark + "# --- classroom ---\n" + room + "\n", 1)
               t = t.replace("def tripo_studio():", "def tripo_studio_UNUSED():")
               t = t.replace("def setup_tripo_lights():", "def setup_tripo_lights_UNUSED():")
-              # env switch via MIKE_ENV
               t = t.replace(
                   "    tripo_studio()",
                   "    import os as _os\n"
@@ -143,12 +140,11 @@ jobs:
           t = t.replace("walk_end = int(fps * 3)", "walk_end = 1")
           t = t.replace("walk_end = int(fps * 2)", "walk_end = 1")
           t = t.replace("kb = ensure_mouth_shape_key(body)", "kb = ensure_mouth_shape_key(body, arm)")
-          # ensure Path imported in main scope - teach already uses Path
           teach.write_text(t)
           print("INJECTED", teach.stat().st_size)
           PY
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
-          grep -n "build_classroom\|build_studio\|MIKE_ENV\|script-driven\|animate_teach_hands\|FLAT" scripts/mike_teach_topic.py | head -30
+          grep -n "build_classroom\|build_studio\|MIKE_ENV\|animate_teach_hands\|FLAT\|prod_front" scripts/mike_teach_topic.py | head -30
 
       - name: assemble-mike-glb
         run: |
@@ -205,16 +201,16 @@ jobs:
           ffprobe -v error -show_entries format=duration -of default assets/blender/mike_studio.mp4 || true
 
       - name: commit-output
+        continue-on-error: true
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add assets/blender/mike_classroom.mp4 assets/blender/mike_studio.mp4 assets/blender/mike_voice.wav topic.json script.txt || true
-          # also keep legacy name as classroom copy for old links
           cp -f assets/blender/mike_classroom.mp4 assets/blender/mike_teach_topic.mp4 2>/dev/null || true
           git add assets/blender/mike_teach_topic.mp4 || true
           if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike dual env: classroom + studio, script gestures, topic.json"
-            git push
+            git commit -m "Mike dual env v20: classroom + studio, front-safe hands"
+            git push || echo "PUSH_FAIL_ok_pack_still_runs"
           fi
 
       - name: pack
