@@ -1,7 +1,7 @@
-"""Production Mike gestures — Mixamo front-safe only.
+"""Production Mike gestures v20 — front-safe + good Agree explain body.
 
-Character faces -Y (toward camera). Small Euler angles + strip Agree_Gesture
-arm channels so hands never go behind the body. think = cheek FRONT not skull back.
+Character faces -Y (camera). Body motion stays on Mixamo Agree_Gesture.
+Hands only use small front-safe Eulers. think_jaw removed (was going behind head).
 """
 import math
 import random
@@ -31,28 +31,24 @@ def _kf(pb, frame, xyz):
         return
     pb.rotation_mode = "XYZ"
     x, y, z = xyz
-    x = max(math.radians(-85), min(math.radians(25), x))
-    y = max(math.radians(-30), min(math.radians(30), y))
-    z = max(math.radians(-70), min(math.radians(70), z))
+    x = max(math.radians(-70), min(math.radians(20), x))
+    y = max(math.radians(-20), min(math.radians(20), y))
+    z = max(math.radians(-55), min(math.radians(55), z))
     pb.rotation_euler = Euler((x, y, z), "XYZ")
     pb.keyframe_insert(data_path="rotation_euler", frame=int(frame))
 
 POSES = {
-    "rest": (_r(-6, 0, 6), _r(-6, 0, -6), _r(-8, 0, 0), _r(-8, 0, 0)),
-    "open": (_r(-15, 0, 22), _r(-15, 0, -22), _r(-12, 0, 0), _r(-12, 0, 0)),
-    "wave_r": (_r(-8, 0, 8), _r(-55, 5, -18), _r(-6, 0, 0), _r(-20, 0, 10)),
-    "point_self": (_r(-10, 0, 10), _r(-40, 0, -28), _r(-8, 0, 0), _r(-45, 8, 0)),
-    "chest_beat": (_r(-10, 0, 10), _r(-42, 0, -25), _r(-8, 0, 0), _r(-50, 5, 0)),
-    "point_you": (_r(-10, 0, 8), _r(-60, 0, -12), _r(-6, 0, 0), _r(-28, 0, 0)),
-    "point_right": (_r(-8, 0, 6), _r(-30, 0, -48), _r(-6, 0, 0), _r(-20, 0, 0)),
-    "point_left": (_r(-30, 0, 48), _r(-8, 0, -6), _r(-20, 0, 0), _r(-6, 0, 0)),
-    "point_up": (_r(-8, 0, 8), _r(-18, 0, -15), _r(-6, 0, 0), _r(-55, 0, 0)),
-    "point_board": (_r(-10, 0, 6), _r(-35, -3, -30), _r(-6, 0, 0), _r(-25, 0, 0)),
-    "raise_45_r": (_r(-8, 0, 6), _r(-48, 0, -32), _r(-6, 0, 0), _r(-15, 0, 0)),
-    "raise_both": (_r(-48, 0, 32), _r(-48, 0, -32), _r(-12, 0, 0), _r(-12, 0, 0)),
-    "hand_hip": (_r(12, 0, 20), _r(-12, 0, -12), _r(28, 0, 0), _r(-10, 0, 0)),
-    "think_jaw": (_r(-8, 0, 8), _r(-48, 8, -18), _r(-6, 0, 0), _r(-40, 12, 0)),
-    "shrug": (_r(-25, 0, 32), _r(-25, 0, -32), _r(-20, 0, 0), _r(-20, 0, 0)),
+    "rest": (_r(-6, 0, 8), _r(-6, 0, -8), _r(-8, 0, 0), _r(-8, 0, 0)),
+    "open": (_r(-18, 0, 24), _r(-18, 0, -24), _r(-14, 0, 0), _r(-14, 0, 0)),
+    "wave_r": (_r(-8, 0, 10), _r(-50, 0, -20), _r(-6, 0, 0), _r(-18, 0, 8)),
+    "point_self": (_r(-10, 0, 12), _r(-35, 0, -22), _r(-8, 0, 0), _r(-35, 5, 0)),
+    "chest_beat": (_r(-10, 0, 12), _r(-38, 0, -20), _r(-8, 0, 0), _r(-40, 4, 0)),
+    "point_you": (_r(-10, 0, 10), _r(-52, 0, -10), _r(-6, 0, 0), _r(-22, 0, 0)),
+    "point_board": (_r(-10, 0, 8), _r(-32, 0, -28), _r(-6, 0, 0), _r(-22, 0, 0)),
+    "raise_45_r": (_r(-8, 0, 8), _r(-42, 0, -28), _r(-6, 0, 0), _r(-12, 0, 0)),
+    "raise_both": (_r(-42, 0, 28), _r(-42, 0, -28), _r(-12, 0, 0), _r(-12, 0, 0)),
+    "hand_hip": (_r(8, 0, 18), _r(-10, 0, -10), _r(22, 0, 0), _r(-8, 0, 0)),
+    "shrug": (_r(-22, 0, 28), _r(-22, 0, -28), _r(-16, 0, 0), _r(-16, 0, 0)),
 }
 
 RULES = [
@@ -61,7 +57,6 @@ RULES = [
     (r"\b(i |me\b|mine\b)", "chest_beat"),
     (r"\b(you|your|yours|audience)\b", "point_you"),
     (r"\b(board|example|score|equals|variable|formula|code|box|name)\b", "point_board"),
-    (r"\b(think|remember|consider|pause)\b", "think_jaw"),
     (r"\b(important|key|raise)\b", "raise_45_r"),
     (r"\b(both|together|all)\b", "raise_both"),
     (r"\b(maybe|perhaps|depends)\b", "shrug"),
@@ -120,7 +115,7 @@ def _hand_in_front(arm, side="R"):
         bpy.context.view_layer.update()
         hw = (arm.matrix_world @ hand.matrix).to_translation()
         pw = (arm.matrix_world @ hips.matrix).to_translation()
-        return hw.y <= pw.y + 0.15
+        return hw.y <= pw.y + 0.12
     except Exception:
         return True
 
@@ -180,7 +175,7 @@ def animate_teach_hands(arm, fps, total, script=None, topic=None):
         if f > total:
             break
         apply_pose(arm, name, f)
-        if name in ("think_jaw", "point_self", "chest_beat"):
+        if name in ("point_self", "chest_beat", "raise_45_r", "raise_both"):
             try:
                 bpy.context.scene.frame_set(f)
                 bpy.context.view_layer.update()
@@ -193,7 +188,7 @@ def animate_teach_hands(arm, fps, total, script=None, topic=None):
     apply_pose(arm, "rest", total)
     try:
         arm["mike_gesture_lib"] = ",".join(POSES.keys())
-        arm["mike_teach_hands"] = "prod_front_v19"
+        arm["mike_teach_hands"] = "prod_front_v20"
     except Exception:
         pass
-    print("HANDS prod_front_v19 beats", len(beats), "seed", seed)
+    print("HANDS prod_front_v20 beats", len(beats), "seed", seed)
