@@ -1,1 +1,8 @@
-{"disabled": true, "note": "consumed after successful run"}
+{
+  "disabled": false,
+  "title": "Water cycle",
+  "extract": "The water cycle is the continuous movement of water on, above and below Earth’s surface. Main processes: evaporation, condensation, precipitation, infiltration and runoff. Energy from the sun drives evaporation; gravity drives rain and river flow. It redistributes fresh water and shapes weather patterns.",
+  "bg": "classroom",
+  "topic_source": "compare_2d_last",
+  "note": "Same topic as latest 2D Mike (run 267) for side-by-side compare"
+}
