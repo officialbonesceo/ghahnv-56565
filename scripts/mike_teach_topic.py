@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mike teach: Tripo light, multi-cam, lip-sync from TTS WAV, audio muxed into MP4."""
+"""Mike teach: Tripo light, multi-cam with hook zoom, lip-sync from TTS WAV, Mixamo body only."""
 from __future__ import annotations
 import math, struct, subprocess, sys, tempfile, wave
 from pathlib import Path
@@ -143,7 +143,6 @@ def ensure_mouth_shape_key(body, arm=None):
         except Exception as e:
             print("HEAD_XFORM", e)
 
-    # Mouth band BELOW head center (chin / lips), not forehead
     if head_local_z is not None:
         mouth_z1 = head_local_z - h * 0.02
         mouth_z0 = head_local_z - h * 0.14
@@ -202,22 +201,28 @@ def ensure_mouth_shape_key(body, arm=None):
     return kb
 
 def sequence_body(arm, fps, total):
+    """Default Mixamo + Tripo teaching clip only. No custom arm keyframes."""
     if arm is None:
         return
     if not arm.animation_data:
         arm.animation_data_create()
     by_name = {a.name: a for a in bpy.data.actions}
     walk = by_name.get("Casual_Walk") or by_name.get("Walking")
-    explain = by_name.get("Agree_Gesture") or by_name.get("Alert")
+    agree = by_name.get("Agree_Gesture")
+    alert = by_name.get("Alert")
+    # Tripo AI self-created teaching gesture (unnamed UUID clip)
+    tripo = None
     for a in bpy.data.actions:
-        if a.name.startswith("_") and explain is None:
-            explain = a
+        if a.name.startswith("_"):
+            tripo = a
+            break
+    explain = agree or alert or tripo or walk
     while arm.animation_data.nla_tracks:
         arm.animation_data.nla_tracks.remove(arm.animation_data.nla_tracks[0])
     arm.animation_data.action = None
     track = arm.animation_data.nla_tracks.new()
     track.name = "BodyTeach"
-    walk_end = int(fps * 2)
+
     def add_strip(action, start, end, name):
         if action is None:
             return
@@ -232,9 +237,18 @@ def sequence_body(arm, fps, total):
             strip.extrapolation = "HOLD"
         except Exception:
             pass
-        print("BODY", name, start, end)
-    add_strip(walk or explain, 1, walk_end, "walk")
-    add_strip(explain or walk, walk_end + 1, total, "explain")
+        print("BODY", name, action.name, start, end)
+
+    # Short walk-in, then cycle teaching clips for variety (no custom hands)
+    f1 = max(1, int(fps * 0.6))
+    f2 = int(fps * 4.0)
+    f3 = int(fps * 10.0)
+    f4 = int(fps * 18.0)
+    add_strip(walk or explain, 1, f1, "walk")
+    add_strip(tripo or agree or explain, f1 + 1, f2, "tripo_teach")
+    add_strip(agree or explain, f2 + 1, f3, "agree")
+    add_strip(alert or agree or explain, f3 + 1, f4, "alert")
+    add_strip(agree or tripo or explain, f4 + 1, total, "agree_hold")
 
 def wav_rms_envelope(path, fps, total_frames):
     env = [0.0] * (total_frames + 1)
@@ -270,7 +284,7 @@ def wav_rms_envelope(path, fps, total_frames):
         if v < 0.12:
             v = 0.0
         else:
-            v = min(0.55, (v - 0.12) / 0.65) ** 0.8
+            v = min(0.85, (v - 0.08) / 0.55) ** 0.8
         env[f] = v
     print("LIPSYNC", total_frames)
     return env
@@ -320,7 +334,7 @@ def setup_tripo_lights():
     world.color = (0.06, 0.06, 0.07)
 
 def animate_camera(arm, body, fps, total):
-    # Blender 5 safe: no Action.fcurves
+    """Hook pattern: full body -> fast face zoom (1-3s) -> pull back to teach."""
     bpy.context.view_layer.update()
     head = bone_world(arm, "mixamorig:Head") or bone_world(arm, "Head") or Vector((0, 0.8, 1.45))
     hips = bone_world(arm, "mixamorig:Hips") or Vector((0, 0.8, 0.75))
@@ -329,14 +343,31 @@ def animate_camera(arm, body, fps, total):
     cam = bpy.context.active_object
     cam.data.lens = 40
     bpy.context.scene.camera = cam
+
+    # times in frames
+    f_full = 1
+    f_hook_start = max(2, int(fps * 0.8))
+    f_hook_peak = int(fps * 2.2)
+    f_pull = int(fps * 3.5)
+    f_side = int(fps * 9.0)
+    f_close = int(fps * 16.0)
+    f_end = total
+
     shots = [
-        (1, Vector((0.2, -5.8, mid.z + 0.25)), mid, 38),
-        (int(fps * 3.5), Vector((0.1, -4.0, mid.z + 0.15)), mid, 40),
-        (int(fps * 5.5), Vector((0.0, -2.9, mid.z + 0.05)), mid, 42),
-        (int(fps * 8.0), Vector((2.3, -2.3, mid.z + 0.1)), mid, 45),
-        (int(fps * 11.0), Vector((0.12, -1.30, head.z)), head, 50),
-        (int(fps * 13.5), Vector((-0.25, -2.5, mid.z + 0.15)), mid + Vector((0, 0, 0.05)), 40),
-        (total, Vector((0.0, -2.8, mid.z + 0.1)), mid, 42),
+        # full body + room (hook setup)
+        (f_full, Vector((0.15, -6.2, mid.z + 0.35)), mid, 38),
+        # hold full for hook line start
+        (f_hook_start, Vector((0.12, -5.8, mid.z + 0.28)), mid, 40),
+        # FAST zoom to face (slam)
+        (f_hook_peak, Vector((0.05, -1.45, head.z + 0.02)), head, 52),
+        # pull back to medium teach
+        (f_pull, Vector((0.1, -3.2, mid.z + 0.12)), mid, 42),
+        # slight side energy
+        (f_side, Vector((1.8, -2.8, mid.z + 0.1)), mid, 44),
+        # soft close for key point
+        (f_close, Vector((0.08, -2.0, head.z - 0.05)), head + Vector((0, 0, -0.05)), 48),
+        # end medium
+        (f_end, Vector((0.0, -3.0, mid.z + 0.1)), mid, 42),
     ]
     for f, loc, aim, lens in shots:
         cam.location = loc
@@ -348,13 +379,26 @@ def animate_camera(arm, body, fps, total):
             cam.data.keyframe_insert(data_path="lens", frame=f)
         except Exception:
             pass
-    print("CAMERA multi-shot ok")
+    # Linear interpolation on slam segment for fast feel
+    try:
+        if cam.animation_data and cam.animation_data.action:
+            act = cam.animation_data.action
+            for fc in getattr(act, "fcurves", []) or []:
+                for kp in fc.keyframe_points:
+                    # frames around hook peak use BEZIER but short distance = slam
+                    if f_hook_start <= kp.co.x <= f_hook_peak + 2:
+                        kp.interpolation = "LINEAR"
+                    else:
+                        kp.interpolation = "BEZIER"
+    except Exception as e:
+        print("CAM_INTERP", e)
+    print("CAMERA hook-zoom ok")
     return cam
 
 def setup_workbench(scene):
     scene.render.engine = "BLENDER_WORKBENCH"
     try:
-        scene.display.shading.light = "STUDIO"
+        scene.display.shading.light = "FLAT"
         scene.display.shading.color_type = "TEXTURE"
         scene.display.shading.show_shadows = False
     except Exception:
@@ -398,11 +442,13 @@ def mux_video(frame_dir, out, fps, topic, line, voice):
     ])
     def esc(s):
         return s.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "%%")
+    # Title top-safe; caption MID-screen (Do this) — avoid bottom UI / right buttons
+    # y ~ 42% of height for mid captions; left margin avoids right action column
     vf = (
-        f"drawtext=text='{esc(topic)}':fontcolor=white:fontsize=34:x=(w-text_w)/2:y=42:"
-        f"box=1:boxcolor=black@0.40:boxborderw=10,"
-        f"drawtext=text='{esc(line)}':fontcolor=white:fontsize=20:x=(w-text_w)/2:y=h-78:"
-        f"box=1:boxcolor=black@0.35:boxborderw=8"
+        f"drawtext=text='{esc(topic)}':fontcolor=white:fontsize=32:x=(w-text_w)/2:y=h*0.08:"
+        f"box=1:boxcolor=black@0.45:boxborderw=10,"
+        f"drawtext=text='{esc(line)}':fontcolor=white:fontsize=22:x=(w-text_w)/2:y=h*0.42:"
+        f"box=1:boxcolor=black@0.40:boxborderw=8"
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     if out.exists():
@@ -480,6 +526,7 @@ def main():
     ensure_textures_visible(body)
     kb = ensure_mouth_shape_key(body, arm)
     sequence_body(arm, fps, total)
+    # NO custom hands — Mixamo/Tripo body only
     animate_mouth_from_audio(kb, fps, total, voice if voice.exists() else None)
     setup_tripo_lights()
     animate_camera(arm, body, fps, total)
