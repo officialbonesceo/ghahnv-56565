@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "title": "Water cycle",
+  "hook": "notice",
+  "stamp": "STEP",
+  "think": "The water cycle is the continuous movement of\u2026",
+  "board_lines": [
+    "Water cycle",
+    "The water cycle is the continuous movement of wa",
+    "Main processes: evaporation, condensation, preci",
+    "Energy from the sun drives evaporation; gravity "
+  ],
+  "camera": [
+    {
+      "t": 0.0,
+      "mode": "full",
+      "note": "room + full body"
+    },
+    {
+      "t": 0.8,
+      "mode": "face_slam",
+      "note": "hook slam to face"
+    },
+    {
+      "t": 2.4,
+      "mode": "medium",
+      "note": "pull back teach"
+    },
+    {
+      "t": 5.5,
+      "mode": "board",
+      "note": "board priority, hand in frame"
+    },
+    {
+      "t": 11.0,
+      "mode": "side",
+      "note": "side energy"
+    },
+    {
+      "t": 16.0,
+      "mode": "face_soft",
+      "note": "soft close for stamp"
+    },
+    {
+      "t": 22.0,
+      "mode": "medium",
+      "note": "end hold"
+    }
+  ],
+  "overlays": [
+    {
+      "t": 1.0,
+      "dur": 2.2,
+      "type": "think",
+      "text": "The water cycle is the continuous movement of\u2026"
+    },
+    {
+      "t": 15.5,
+      "dur": 3.5,
+      "type": "stamp",
+      "text": "STEP"
+    }
+  ],
+  "script_preview": "Ever notice this? The water cycle is the continuous movement of water on, above and below Earths surface. The water cycle is the continuous movement of water on, above and below Earths surface. Main p"
+}
