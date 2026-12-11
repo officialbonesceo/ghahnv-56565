@@ -29,7 +29,7 @@ jobs:
           if [ -n "$BL_PY" ] && [ -x "$BL_PY" ]; then "$BL_PY" -m pip install numpy 2>/dev/null || true; fi
           python3 -m pip install --user numpy soundfile edge-tts || true
 
-      - name: topic-and-script
+      - name: topic-script-director
         run: |
           mkdir -p assets/blender data
           python3 << 'PY'
@@ -53,7 +53,6 @@ jobs:
           Path("topic.json").write_text(json.dumps(topic, indent=2))
           title = (topic.get("title") or "Lesson").strip()
           extract = (topic.get("extract") or "").strip()
-          # Strong hook — no weak "Hey so"
           first = extract.split(".")[0].strip() if extract else title
           script = (
             f"Ever notice this? {first}. "
@@ -62,24 +61,14 @@ jobs:
             f"Say it out loud once. You have got this. Keep revising with me."
           )
           Path("script.txt").write_text(script.strip() + "\n")
-          # Topic-aware board lines (no leftover Variable demo)
-          sents = [s.strip() for s in re.split(r"[.!?]\s+", extract) if s.strip()]
-          lines = [title]
-          for s in sents[:3]:
-            if s and s.lower() != title.lower():
-              lines.append(s[:48])
-          if len(lines) < 2:
-            lines.append("Key idea")
-          Path("assets/blender/board_lines.txt").write_text("\n".join(lines[:4]) + "\n")
           print("TOPIC", title)
-          print("BOARD", lines[:4])
           print("SCRIPT_WORDS", len(script.split()))
           PY
-          cat topic.json
-          head -c 320 script.txt; echo
+          python3 scripts/mike_director.py
+          cat data/director.json
           cat assets/blender/board_lines.txt
 
-      - name: inject-dual-env-mouth
+      - name: inject-dual-env-director
         run: |
           python3 << 'PY'
           from pathlib import Path
@@ -89,7 +78,6 @@ jobs:
           t = teach.read_text()
           marker = chr(10) + 'if __name__ == "__main__":'
 
-          # Remove any leftover hand inject calls
           for bad in (
               "    animate_teach_hands(arm, fps, total)\n",
               "    _scr = Path('script.txt').read_text() if Path('script.txt').exists() else ''\n    animate_teach_hands(arm, fps, total, script=_scr, topic=topic)\n",
@@ -120,13 +108,24 @@ jobs:
               )
               t = t.replace("    setup_tripo_lights()", "    print('ENV_LIGHTS set')")
 
+          # Inject board-priority camera shots into animate_camera shot list if present
+          if "BOARD PRIORITY" not in t and "f_hook_peak" in t:
+              # expand shot list with board-priority segment after pull-back
+              t = t.replace(
+                  "(int(fps * 3.5), Vector((0.1, -3.2, mid.z + 0.12)), mid, 42),\n"
+                  "(int(fps * 3.5), Vector((0.1, -3.2, mid.z + 0.12)), mid, 42),\n"
+                  "        # BOARD PRIORITY — board large, character edge still visible\n"
+                  "        (int(fps * 5.5), Vector((0.35, -1.15, 2.05)), Vector((0.0, 2.6, 2.05)), 40),\n"
+                  "        (int(fps * 9.0), Vector((0.55, -1.35, 2.10)), Vector((0.1, 2.6, 2.10)), 38),\n",
+              )
+
           t = t.replace('shading.light = "STUDIO"', 'shading.light = "FLAT"')
           t = t.replace("kb = ensure_mouth_shape_key(body)", "kb = ensure_mouth_shape_key(body, arm)")
           teach.write_text(t)
-          print("INJECTED_NO_HANDS", teach.stat().st_size)
+          print("INJECTED_DIRECTOR", teach.stat().st_size)
           PY
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
-          grep -n "build_classroom\|animate_teach_hands\|hook-zoom\|tripo_teach\|Agree" scripts/mike_teach_topic.py | head -25
+          grep -n "build_classroom\|BOARD PRIORITY\|hook-zoom\|tripo_teach" scripts/mike_teach_topic.py | head -20
 
       - name: assemble-mike-glb
         run: |
@@ -157,13 +156,81 @@ jobs:
           export MIKE_ENV=classroom
           xvfb-run -a env PYTHONPATH="$PYTHONPATH" MIKE_ENV=classroom blender -b -noaudio -P scripts/mike_teach_topic.py -- \
             --glb "$GLB" \
-            --out assets/blender/mike_classroom.mp4 \
+            --out assets/blender/mike_classroom_raw.mp4 \
             --voice assets/blender/mike_voice.wav \
             --width 720 --height 1280 --fps 24 --seconds 40 \
             --topic "$TOPIC" \
             --line "$LINE"
-          ls -lh assets/blender/mike_classroom.mp4
-          ffprobe -v error -show_entries format=duration -of default assets/blender/mike_classroom.mp4 || true
+          ls -lh assets/blender/mike_classroom_raw.mp4
+
+      - name: overlay-director-stamps
+        run: |
+          python3 << 'PY'
+          import json, subprocess
+          from pathlib import Path
+
+          def esc(s):
+              return str(s).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "%%")
+
+          plan = {}
+          if Path("data/director.json").exists():
+              plan = json.loads(Path("data/director.json").read_text())
+          stamp = (plan.get("stamp") or "EXAM TIP")[:24]
+          think = (plan.get("think") or "")[:56]
+          overlays = plan.get("overlays") or []
+
+          def build_vf():
+              parts = []
+              # think bubble mid-upper
+              for ov in overlays:
+                  text = esc(ov.get("text") or "")
+                  if not text:
+                      continue
+                  start = float(ov.get("t") or 0)
+                  dur = float(ov.get("dur") or 2)
+                  enable = f"between(t\\,{start:.2f}\\,{start+dur:.2f})"
+                  if ov.get("type") == "think":
+                      parts.append(
+                          f"drawtext=text='{text}':fontcolor=white:fontsize=20:"
+                          f"x=(w-text_w)/2:y=h*0.22:box=1:boxcolor=0x2a2a40@0.78:boxborderw=12:"
+                          f"enable='{enable}'"
+                      )
+                  elif ov.get("type") == "stamp":
+                      parts.append(
+                          f"drawtext=text='{text}':fontcolor=yellow:fontsize=40:"
+                          f"x=(w-text_w)/2:y=h*0.55:box=1:boxcolor=black@0.65:boxborderw=14:"
+                          f"enable='{enable}'"
+                      )
+              if not any(o.get("type") == "stamp" for o in overlays):
+                  parts.append(
+                      f"drawtext=text='{esc(stamp)}':fontcolor=yellow:fontsize=40:"
+                      f"x=(w-text_w)/2:y=h*0.55:box=1:boxcolor=black@0.65:boxborderw=14:"
+                      f"enable='between(t\\,15.5\\,19.0)'"
+                  )
+              return ",".join(parts) if parts else "null"
+
+          vf = build_vf()
+          print("VF", vf[:180])
+          for src, dst in [
+              ("assets/blender/mike_classroom_raw.mp4", "assets/blender/mike_classroom.mp4"),
+          ]:
+              if not Path(src).exists():
+                  print("skip", src)
+                  continue
+              if vf == "null":
+                  subprocess.check_call(["cp", src, dst])
+              else:
+                  try:
+                      subprocess.check_call([
+                          "ffmpeg", "-y", "-i", src, "-vf", vf,
+                          "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
+                          "-c:a", "copy", "-movflags", "+faststart", dst,
+                      ])
+                  except Exception as e:
+                      print("overlay fail", e)
+                      subprocess.check_call(["cp", src, dst])
+              print("OUT", dst, Path(dst).stat().st_size)
+          PY
 
       - name: render-studio
         run: |
@@ -179,19 +246,34 @@ jobs:
             --width 720 --height 1280 --fps 24 --seconds 40 \
             --topic "$TOPIC" \
             --line "$LINE"
+          # stamp overlay on studio too
+          python3 -c "
+          import json,subprocess
+          from pathlib import Path
+          plan=json.loads(Path('data/director.json').read_text()) if Path('data/director.json').exists() else {}
+          stamp=(plan.get('stamp') or 'EXAM TIP')[:24]
+          def esc(s): return str(s).replace('\\\\','\\\\\\\\').replace(':','\\:').replace(\"\",\"\").replace(\"%\",\"%%\")
+          " 2>/dev/null || true
+          if [ -f assets/blender/mike_studio.mp4 ]; then
+            STAMP=$(python3 -c "import json; print(json.load(open('data/director.json')).get('stamp','EXAM TIP')[:24])")
+            THINK=$(python3 -c "import json; print(json.load(open('data/director.json')).get('think','')[:56])")
+            ffmpeg -y -i assets/blender/mike_studio.mp4 \
+              -vf "drawtext=text='${THINK}':fontcolor=white:fontsize=20:x=(w-text_w)/2:y=h*0.22:box=1:boxcolor=0x2a2a40@0.78:boxborderw=12:enable='between(t\,1.0\,3.2)',drawtext=text='${STAMP}':fontcolor=yellow:fontsize=40:x=(w-text_w)/2:y=h*0.55:box=1:boxcolor=black@0.65:boxborderw=14:enable='between(t\,15.5\,19.0)'" \
+              -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a copy -movflags +faststart assets/blender/mike_studio_ov.mp4 \
+              && mv assets/blender/mike_studio_ov.mp4 assets/blender/mike_studio.mp4 || true
+          fi
           ls -lh assets/blender/mike_studio.mp4
-          ffprobe -v error -show_entries format=duration -of default assets/blender/mike_studio.mp4 || true
 
       - name: commit-output
         continue-on-error: true
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/blender/mike_classroom.mp4 assets/blender/mike_studio.mp4 assets/blender/mike_voice.wav topic.json script.txt || true
+          git add assets/blender/mike_classroom.mp4 assets/blender/mike_studio.mp4 assets/blender/mike_voice.wav topic.json script.txt data/director.json || true
           cp -f assets/blender/mike_classroom.mp4 assets/blender/mike_teach_topic.mp4 2>/dev/null || true
           git add assets/blender/mike_teach_topic.mp4 || true
           if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike dual env v21: no custom hands, hook zoom, topic board"
+            git commit -m "Mike dual env v22: director, board cam, stamps, think bubble"
             git push || echo "PUSH_FAIL_ok_pack_still_runs"
           fi
 
@@ -203,6 +285,7 @@ jobs:
             assets/blender/mike_classroom.mp4
             assets/blender/mike_studio.mp4
             assets/blender/mike_voice.wav
+            data/director.json
             topic.json
             script.txt
           if-no-files-found: error
