@@ -33,12 +33,12 @@ jobs:
         run: |
           mkdir -p assets/blender data
           python3 << 'PY'
-          import json
+          import json, re
           from pathlib import Path
           seed = Path("data/seed_topic.json")
           topic = {
-            "title": "What is a Variable?",
-            "extract": "A variable is a named box that stores data in a computer program. You give the box a name like score or age. Then you put a value inside it. Later you can change what is in the box. That is why it is called variable.",
+            "title": "Water cycle",
+            "extract": "The water cycle is the continuous movement of water on, above and below Earths surface. Main processes: evaporation, condensation, precipitation, infiltration and runoff. Energy from the sun drives evaporation; gravity drives rain and river flow.",
             "bg": "classroom",
             "topic_source": "blender3d_demo"
           }
@@ -51,55 +51,52 @@ jobs:
             except Exception as e:
               print("seed skip", e)
           Path("topic.json").write_text(json.dumps(topic, indent=2))
-          title = topic.get("title") or "What is a Variable?"
+          title = (topic.get("title") or "Lesson").strip()
           extract = (topic.get("extract") or "").strip()
+          # Strong hook — no weak "Hey so"
+          first = extract.split(".")[0].strip() if extract else title
           script = (
-            f"Hey! I'm Mike. Today let's learn {title}. "
+            f"Ever notice this? {first}. "
             f"{extract} "
-            f"For example, score equals zero. When you win a point, score becomes one. "
-            f"Practice naming boxes and putting numbers or words inside. "
-            f"Start small, and you will code with confidence. Keep learning with me!"
+            f"For your exam, remember the key drivers and the order of the steps. "
+            f"Say it out loud once. You have got this. Keep revising with me."
           )
           Path("script.txt").write_text(script.strip() + "\n")
-          Path("assets/blender/board_lines.txt").write_text(
-            title + "\nscore = 0\nname -> value\n"
-          )
+          # Topic-aware board lines (no leftover Variable demo)
+          sents = [s.strip() for s in re.split(r"[.!?]\s+", extract) if s.strip()]
+          lines = [title]
+          for s in sents[:3]:
+            if s and s.lower() != title.lower():
+              lines.append(s[:48])
+          if len(lines) < 2:
+            lines.append("Key idea")
+          Path("assets/blender/board_lines.txt").write_text("\n".join(lines[:4]) + "\n")
           print("TOPIC", title)
+          print("BOARD", lines[:4])
           print("SCRIPT_WORDS", len(script.split()))
           PY
           cat topic.json
-          head -c 280 script.txt; echo
+          head -c 320 script.txt; echo
+          cat assets/blender/board_lines.txt
 
-      - name: inject-dual-env-hands-mouth
+      - name: inject-dual-env-mouth
         run: |
           python3 << 'PY'
           from pathlib import Path
           teach = Path("scripts/mike_teach_topic.py")
-          mouth = Path("scripts/mouth_head_vg.py").read_text()
+          mouth = Path("scripts/mouth_head_vg.py").read_text() if Path("scripts/mouth_head_vg.py").exists() else ""
           room = Path("scripts/classroom_env.py").read_text()
-          hands = Path("scripts/mike_hand_gestures.py").read_text()
           t = teach.read_text()
           marker = chr(10) + 'if __name__ == "__main__":'
 
-          t = t.replace("def animate_teach_hands(", "def animate_teach_hands_OLD(")
-          if marker in t:
-              t = t.replace(marker, chr(10) + "# --- teach hands ---" + chr(10) + hands + chr(10) + marker, 1)
-          if "animate_teach_hands(arm, fps, total)" in t and "script=" not in t:
-              t = t.replace(
-                  "    sequence_body(arm, fps, total)\n    animate_teach_hands(arm, fps, total)\n",
-                  "    sequence_body(arm, fps, total)\n"
-                  "    _scr = Path('script.txt').read_text() if Path('script.txt').exists() else ''\n"
-                  "    animate_teach_hands(arm, fps, total, script=_scr, topic=topic)\n",
-              )
-          elif "animate_teach_hands(arm, fps, total)" not in t:
-              t = t.replace(
-                  "    sequence_body(arm, fps, total)\n",
-                  "    sequence_body(arm, fps, total)\n"
-                  "    _scr = Path('script.txt').read_text() if Path('script.txt').exists() else ''\n"
-                  "    animate_teach_hands(arm, fps, total, script=_scr, topic=topic)\n",
-              )
+          # Remove any leftover hand inject calls
+          for bad in (
+              "    animate_teach_hands(arm, fps, total)\n",
+              "    _scr = Path('script.txt').read_text() if Path('script.txt').exists() else ''\n    animate_teach_hands(arm, fps, total, script=_scr, topic=topic)\n",
+          ):
+              t = t.replace(bad, "")
 
-          if "HEAD_VG" not in t and marker in t:
+          if mouth and "HEAD_VG" not in t and marker in t:
               t = t.replace(marker, chr(10) + "# --- Head-VG mouth ---" + chr(10) + mouth + chr(10) + marker, 1)
 
           if "build_classroom" not in t:
@@ -111,7 +108,7 @@ jobs:
               t = t.replace(
                   "    tripo_studio()",
                   "    import os as _os\n"
-                  "    _lines = ['What is a Variable?', 'score = 0', 'name -> value']\n"
+                  "    _lines = ['Lesson', 'Key idea']\n"
                   "    try:\n"
                   "        _p = Path('assets/blender/board_lines.txt')\n"
                   "        if _p.exists(): _lines = [x for x in _p.read_text().splitlines() if x.strip()][:4]\n"
@@ -123,28 +120,13 @@ jobs:
               )
               t = t.replace("    setup_tripo_lights()", "    print('ENV_LIGHTS set')")
 
-          for a, b in [
-              ("int(fps * 3.5)", "int(fps * 2.5)"),
-              ("int(fps * 5.5)", "int(fps * 5.0)"),
-              ("int(fps * 8.0)", "int(fps * 9.0)"),
-              ("int(fps * 11.0)", "int(fps * 14.0)"),
-              ("int(fps * 13.5)", "int(fps * 22.0)"),
-              ("Vector((0.2, -5.8, mid.z + 0.25))", "Vector((0.15, -6.2, mid.z + 0.35))"),
-              ("Vector((0.12, -1.30, head.z))", "Vector((0.1, -1.55, head.z))"),
-          ]:
-              t = t.replace(a, b)
-
-          t = t.replace("min(0.55, (v - 0.12) / 0.65)", "min(0.85, (v - 0.08) / 0.55)")
           t = t.replace('shading.light = "STUDIO"', 'shading.light = "FLAT"')
-          t = t.replace("walk_end = int(fps * 4)", "walk_end = 1")
-          t = t.replace("walk_end = int(fps * 3)", "walk_end = 1")
-          t = t.replace("walk_end = int(fps * 2)", "walk_end = 1")
           t = t.replace("kb = ensure_mouth_shape_key(body)", "kb = ensure_mouth_shape_key(body, arm)")
           teach.write_text(t)
-          print("INJECTED", teach.stat().st_size)
+          print("INJECTED_NO_HANDS", teach.stat().st_size)
           PY
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
-          grep -n "build_classroom\|build_studio\|MIKE_ENV\|animate_teach_hands\|FLAT\|prod_front" scripts/mike_teach_topic.py | head -30
+          grep -n "build_classroom\|animate_teach_hands\|hook-zoom\|tripo_teach\|Agree" scripts/mike_teach_topic.py | head -25
 
       - name: assemble-mike-glb
         run: |
@@ -209,7 +191,7 @@ jobs:
           cp -f assets/blender/mike_classroom.mp4 assets/blender/mike_teach_topic.mp4 2>/dev/null || true
           git add assets/blender/mike_teach_topic.mp4 || true
           if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike dual env v20: classroom + studio, front-safe hands"
+            git commit -m "Mike dual env v21: no custom hands, hook zoom, topic board"
             git push || echo "PUSH_FAIL_ok_pack_still_runs"
           fi
 
