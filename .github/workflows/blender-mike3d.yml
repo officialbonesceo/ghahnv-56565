@@ -110,14 +110,14 @@ jobs:
 
           # Inject board-priority camera shots into animate_camera shot list if present
           if "BOARD PRIORITY" not in t and "f_hook_peak" in t:
-              # expand shot list with board-priority segment after pull-back
-              t = t.replace(
-                  "(int(fps * 3.5), Vector((0.1, -3.2, mid.z + 0.12)), mid, 42),\n"
+              old_shot = "(int(fps * 3.5), Vector((0.1, -3.2, mid.z + 0.12)), mid, 42),\n"
+              new_shot = (
                   "(int(fps * 3.5), Vector((0.1, -3.2, mid.z + 0.12)), mid, 42),\n"
                   "        # BOARD PRIORITY — board large, character edge still visible\n"
                   "        (int(fps * 5.5), Vector((0.35, -1.15, 2.05)), Vector((0.0, 2.6, 2.05)), 40),\n"
-                  "        (int(fps * 9.0), Vector((0.55, -1.35, 2.10)), Vector((0.1, 2.6, 2.10)), 38),\n",
+                  "        (int(fps * 9.0), Vector((0.55, -1.35, 2.10)), Vector((0.1, 2.6, 2.10)), 38),\n"
               )
+              t = t.replace(old_shot, new_shot)
 
           t = t.replace('shading.light = "STUDIO"', 'shading.light = "FLAT"')
           t = t.replace("kb = ensure_mouth_shape_key(body)", "kb = ensure_mouth_shape_key(body, arm)")
@@ -176,12 +176,10 @@ jobs:
           if Path("data/director.json").exists():
               plan = json.loads(Path("data/director.json").read_text())
           stamp = (plan.get("stamp") or "EXAM TIP")[:24]
-          think = (plan.get("think") or "")[:56]
           overlays = plan.get("overlays") or []
 
           def build_vf():
               parts = []
-              # think bubble mid-upper
               for ov in overlays:
                   text = esc(ov.get("text") or "")
                   if not text:
@@ -211,24 +209,22 @@ jobs:
 
           vf = build_vf()
           print("VF", vf[:180])
-          for src, dst in [
-              ("assets/blender/mike_classroom_raw.mp4", "assets/blender/mike_classroom.mp4"),
-          ]:
-              if not Path(src).exists():
-                  print("skip", src)
-                  continue
-              if vf == "null":
+          src = "assets/blender/mike_classroom_raw.mp4"
+          dst = "assets/blender/mike_classroom.mp4"
+          if not Path(src).exists():
+              print("skip", src)
+          elif vf == "null":
+              subprocess.check_call(["cp", src, dst])
+          else:
+              try:
+                  subprocess.check_call([
+                      "ffmpeg", "-y", "-i", src, "-vf", vf,
+                      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
+                      "-c:a", "copy", "-movflags", "+faststart", dst,
+                  ])
+              except Exception as e:
+                  print("overlay fail", e)
                   subprocess.check_call(["cp", src, dst])
-              else:
-                  try:
-                      subprocess.check_call([
-                          "ffmpeg", "-y", "-i", src, "-vf", vf,
-                          "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
-                          "-c:a", "copy", "-movflags", "+faststart", dst,
-                      ])
-                  except Exception as e:
-                      print("overlay fail", e)
-                      subprocess.check_call(["cp", src, dst])
               print("OUT", dst, Path(dst).stat().st_size)
           PY
 
@@ -246,14 +242,6 @@ jobs:
             --width 720 --height 1280 --fps 24 --seconds 40 \
             --topic "$TOPIC" \
             --line "$LINE"
-          # stamp overlay on studio too
-          python3 -c "
-          import json,subprocess
-          from pathlib import Path
-          plan=json.loads(Path('data/director.json').read_text()) if Path('data/director.json').exists() else {}
-          stamp=(plan.get('stamp') or 'EXAM TIP')[:24]
-          def esc(s): return str(s).replace('\\\\','\\\\\\\\').replace(':','\\:').replace(\"\",\"\").replace(\"%\",\"%%\")
-          " 2>/dev/null || true
           if [ -f assets/blender/mike_studio.mp4 ]; then
             STAMP=$(python3 -c "import json; print(json.load(open('data/director.json')).get('stamp','EXAM TIP')[:24])")
             THINK=$(python3 -c "import json; print(json.load(open('data/director.json')).get('think','')[:56])")
