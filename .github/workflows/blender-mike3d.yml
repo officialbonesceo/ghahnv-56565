@@ -1,8 +1,5 @@
 name: mike-3d-production
 
-# Production 3D Mike (classroom + studio).
-# Body: Walk + Tripo teach + Agree only (no Alert).
-# 2D daily remains primary (render-clip). This runs once/day + manual.
 on:
   schedule:
     - cron: "15 19 * * *"
@@ -37,80 +34,32 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y blender xvfb ffmpeg python3 python3-numpy python3-pip fonts-dejavu-core espeak-ng libsndfile1 || true
           blender --version || true
-          BL_PY=$(blender -b --python-expr "import sys; print(sys.executable)" 2>/dev/null | tail -1 || true)
-          if [ -n "$BL_PY" ] && [ -x "$BL_PY" ]; then "$BL_PY" -m pip install numpy 2>/dev/null || true; fi
-          python3 -m pip install --user numpy soundfile edge-tts || true
+          python3 -m pip install --user numpy soundfile edge-tts requests || true
 
       - name: topic-script-director
         run: |
           mkdir -p assets/blender data
-          python3 << 'PY'
-          import json
-          from pathlib import Path
-          seed = Path("data/seed_topic.json")
-          topic_file = Path("topic.json")
-          topic = {
-            "title": "Photosynthesis",
-            "extract": "Photosynthesis is how green plants make food from sunlight, water and carbon dioxide. Chlorophyll in leaves traps light energy. The plant produces glucose and releases oxygen. Without it, most life on Earth would not have food or breathable air.",
-            "bg": "classroom",
-            "topic_source": "mike3d_production"
-          }
-          for p in (topic_file, seed):
-            if not p.exists():
-              continue
-            try:
-              d = json.loads(p.read_text())
-              if d.get("disabled"):
-                continue
-              title = (d.get("title") or "").strip()
-              extract = (d.get("extract") or d.get("summary") or d.get("definition") or "").strip()
-              if title and len(extract) > 40:
-                topic = {
-                  "title": title,
-                  "extract": extract,
-                  "bg": d.get("bg") or "classroom",
-                  "topic_source": d.get("topic_source") or "shared_topic"
-                }
-                print("USING_TOPIC", p, title)
-                break
-            except Exception as e:
-              print("topic skip", p, e)
-          Path("topic.json").write_text(json.dumps(topic, indent=2))
-          title = (topic.get("title") or "Lesson").strip()
-          extract = (topic.get("extract") or "").strip()
-          first = extract.split(".")[0].strip() if extract else title
-          script = (
-            f"Ever notice this? {first}. "
-            f"{extract} "
-            f"For your exam, remember the key idea and the order of the steps. "
-            f"Say it out loud once. You have got this. Keep revising with me."
-          )
-          Path("script.txt").write_text(script.strip() + "\n")
-          print("TOPIC", title)
-          print("SCRIPT_WORDS", len(script.split()))
-          PY
-          python3 scripts/mike_director.py || true
-          cat data/director.json 2>/dev/null || true
+          python3 scripts/mike_live_topic.py
+          python3 scripts/mike_director.py
+          cat topic.json
+          head -c 400 script.txt; echo
+          python3 -c "import json;d=json.load(open('data/director.json'));print('ANIMS',[a['anim'] for a in d.get('animations',[])]);print('SFX',len(d.get('sfx',[])))"
 
-      - name: inject-dual-env-director
+      - name: inject-classroom
         run: |
           python3 << 'PY'
           from pathlib import Path
           teach = Path("scripts/mike_teach_topic.py")
-          mouth = Path("scripts/mouth_head_vg.py").read_text() if Path("scripts/mouth_head_vg.py").exists() else ""
           room = Path("scripts/classroom_env.py").read_text() if Path("scripts/classroom_env.py").exists() else ""
+          mouth = Path("scripts/mouth_head_vg.py").read_text() if Path("scripts/mouth_head_vg.py").exists() else ""
           t = teach.read_text()
           marker = chr(10) + 'if __name__ == "__main__":'
-          for bad in (
-              "    animate_teach_hands(arm, fps, total)\n",
-          ):
-              t = t.replace(bad, "")
           if mouth and "HEAD_VG" not in t and marker in t:
-              t = t.replace(marker, chr(10) + "# --- Head-VG mouth ---" + chr(10) + mouth + chr(10) + marker, 1)
+              t = t.replace(marker, chr(10) + "# HEAD_VG\n" + mouth + chr(10) + marker, 1)
           if room and "build_classroom" not in t:
               mark = "from mathutils import Vector\n"
               if mark in t:
-                  t = t.replace(mark, mark + "# --- classroom ---\n" + room + "\n", 1)
+                  t = t.replace(mark, mark + room + "\n", 1)
               t = t.replace("def tripo_studio():", "def tripo_studio_UNUSED():")
               t = t.replace("def setup_tripo_lights():", "def setup_tripo_lights_UNUSED():")
               t = t.replace(
@@ -126,12 +75,11 @@ jobs:
                   "    else:\n"
                   "        build_classroom(_lines)\n",
               )
-              t = t.replace("    setup_tripo_lights()", "    print('ENV_LIGHTS set')")
+              t = t.replace("    setup_tripo_lights()", "    print('ENV_LIGHTS')")
           t = t.replace('shading.light = "STUDIO"', 'shading.light = "FLAT"')
           t = t.replace("kb = ensure_mouth_shape_key(body)", "kb = ensure_mouth_shape_key(body, arm)")
-          t = t.replace('by_name.get("Alert")', 'None  # Alert banned in production')
           teach.write_text(t)
-          print("INJECTED_PRODUCTION", teach.stat().st_size)
+          print("INJECT_OK", teach.stat().st_size)
           PY
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
 
@@ -145,142 +93,133 @@ jobs:
       - name: generate-voice
         run: |
           mkdir -p assets/blender
-          export PYTHONPATH="/usr/lib/python3/dist-packages:${HOME}/.local/lib/python3.12/site-packages:${HOME}/.local/lib/python3.13/site-packages:${PYTHONPATH}"
           SCRIPT=$(cat script.txt)
-          # Cartoon-clear: faster + slightly higher, still understandable
           edge-tts --voice en-US-GuyNeural --rate=+35% --pitch=+12Hz --text "$SCRIPT" --write-media assets/blender/mike_voice_raw.mp3
           ffmpeg -y -i assets/blender/mike_voice_raw.mp3 -af "asetrate=24000*1.15,aresample=24000,atempo=0.92" assets/blender/mike_voice_fast.wav
           DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 assets/blender/mike_voice_fast.wav)
-          ffmpeg -y -f lavfi -i "anoisesrc=color=brown:amplitude=0.015:duration=${DUR}" -f lavfi -i "sine=frequency=180:sample_rate=24000:duration=${DUR}" -filter_complex "[1:a]volume=0.008[s];[0:a][s]amix=inputs=2:duration=first,volume=0.35" assets/blender/ambience.wav
-          ffmpeg -y -i assets/blender/mike_voice_fast.wav -i assets/blender/ambience.wav -filter_complex "[1:a]volume=0.18[a];[0:a][a]amix=inputs=2:duration=first:dropout_transition=0" assets/blender/mike_voice.wav
-          ls -lh assets/blender/mike_voice.wav
+          ffmpeg -y -f lavfi -i "anoisesrc=color=brown:amplitude=0.012:duration=${DUR}" -f lavfi -i "sine=frequency=180:sample_rate=24000:duration=${DUR}" -filter_complex "[1:a]volume=0.006[s];[0:a][s]amix=inputs=2:duration=first,volume=0.3" assets/blender/ambience.wav
+          ffmpeg -y -i assets/blender/mike_voice_fast.wav -i assets/blender/ambience.wav -filter_complex "[1:a]volume=0.15[a];[0:a][a]amix=inputs=2:duration=first:dropout_transition=0" assets/blender/mike_voice.wav
+
+      - name: sfx-whoosh-slam
+        run: python3 scripts/mike_sfx.py
 
       - name: render-classroom
         if: ${{ github.event.inputs.env_mode != 'studio' }}
         run: |
           mkdir -p assets/blender
           if [ -f assets/mike/Mikeanim.glb ]; then GLB=assets/mike/Mikeanim.glb; else GLB=assets/mike/Mike.glb; fi
-          export PYTHONPATH="/usr/lib/python3/dist-packages:${HOME}/.local/lib/python3.12/site-packages:${HOME}/.local/lib/python3.13/site-packages:${PYTHONPATH}"
           TOPIC=$(python3 -c "import json; print(json.load(open('topic.json')).get('title',''))")
           LINE=$(python3 -c "import json; e=json.load(open('topic.json')).get('extract',''); print((e.split('.')[0]+'.')[:80])")
           export MIKE_ENV=classroom
-          xvfb-run -a env PYTHONPATH="$PYTHONPATH" MIKE_ENV=classroom blender -b -noaudio -P scripts/mike_teach_topic.py -- \
+          xvfb-run -a env MIKE_ENV=classroom blender -b -noaudio -P scripts/mike_teach_topic.py -- \
             --glb "$GLB" --out assets/blender/mike_classroom_raw.mp4 \
             --voice assets/blender/mike_voice.wav \
             --width 720 --height 1280 --fps 24 --seconds 40 \
             --topic "$TOPIC" --line "$LINE"
-          ls -lh assets/blender/mike_classroom_raw.mp4
 
-      - name: overlay-director-stamps-captions
+      - name: overlay-captions-stamps
         if: ${{ github.event.inputs.env_mode != 'studio' }}
         run: |
           python3 << 'PY'
           import json, subprocess
           from pathlib import Path
-
           def esc(s):
               return str(s).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "%%")
-
-          plan = {}
-          if Path("data/director.json").exists():
-              plan = json.loads(Path("data/director.json").read_text())
+          plan = json.loads(Path("data/director.json").read_text()) if Path("data/director.json").exists() else {}
           stamp = (plan.get("stamp") or "EXAM TIP")[:24]
-          overlays = plan.get("overlays") or []
-          captions = plan.get("captions") or []
-          safe = plan.get("caption_safe") or {}
-          y_frac = float(safe.get("y_default") or 0.42)
-
-          def build_vf():
-              parts = []
-              # captions first — center mid safe band (not bottom UI / not profile)
-              for cap in captions[:6]:
-                  text = esc(cap.get("text") or "")
-                  if not text:
-                      continue
-                  start = float(cap.get("t") or 0)
-                  dur = float(cap.get("dur") or 2.2)
-                  enable = f"between(t\\,{start:.2f}\\,{start+dur:.2f})"
-                  # y = h * y_frac — safe mid
-                  parts.append(
-                      f"drawtext=text='{text}':fontcolor=white:fontsize=42:"
-                      f"x=(w-text_w)/2:y=h*{y_frac:.2f}:box=1:boxcolor=black@0.72:boxborderw=14:"
-                      f"enable='{enable}'"
-                  )
-              for ov in overlays:
-                  text = esc(ov.get("text") or "")
-                  if not text:
-                      continue
-                  start = float(ov.get("t") or 0)
-                  dur = float(ov.get("dur") or 2)
-                  enable = f"between(t\\,{start:.2f}\\,{start+dur:.2f})"
-                  if ov.get("type") == "think":
-                      parts.append(
-                          f"drawtext=text='{text}':fontcolor=white:fontsize=20:"
-                          f"x=(w-text_w)/2:y=h*0.20:box=1:boxcolor=0x2a2a40@0.78:boxborderw=12:"
-                          f"enable='{enable}'"
-                      )
-                  elif ov.get("type") == "stamp":
-                      parts.append(
-                          f"drawtext=text='{text}':fontcolor=yellow:fontsize=40:"
-                          f"x=(w-text_w)/2:y=h*0.55:box=1:boxcolor=black@0.65:boxborderw=14:"
-                          f"enable='{enable}'"
-                      )
-              if not any(o.get("type") == "stamp" for o in overlays):
-                  parts.append(
-                      f"drawtext=text='{esc(stamp)}':fontcolor=yellow:fontsize=40:"
-                      f"x=(w-text_w)/2:y=h*0.55:box=1:boxcolor=black@0.65:boxborderw=14:"
-                      f"enable='between(t\\,15.5\\,19.0)'"
-                  )
-              return ",".join(parts) if parts else "null"
-
-          vf = build_vf()
-          print("VF", vf[:220])
-          src = "assets/blender/mike_classroom_raw.mp4"
-          dst = "assets/blender/mike_classroom.mp4"
-          if not Path(src).exists():
-              print("skip", src)
-          elif vf == "null":
-              subprocess.check_call(["cp", src, dst])
-          else:
-              try:
-                  subprocess.check_call([
-                      "ffmpeg", "-y", "-i", src, "-vf", vf,
-                      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
-                      "-c:a", "copy", "-movflags", "+faststart", dst,
-                  ])
-              except Exception as e:
-                  print("overlay fail", e)
+          y = float((plan.get("caption_safe") or {}).get("y_default") or 0.42)
+          parts = []
+          for cap in (plan.get("captions") or [])[:6]:
+              text = esc(cap.get("text") or "")
+              if not text: continue
+              start = float(cap.get("t") or 0); dur = float(cap.get("dur") or 2.2)
+              parts.append(f"drawtext=text='{text}':fontcolor=white:fontsize=42:x=(w-text_w)/2:y=h*{y:.2f}:box=1:boxcolor=black@0.72:boxborderw=14:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
+          for ov in plan.get("overlays") or []:
+              text = esc(ov.get("text") or "")
+              if not text: continue
+              start = float(ov.get("t") or 0); dur = float(ov.get("dur") or 2)
+              if ov.get("type") == "think":
+                  parts.append(f"drawtext=text='{text}':fontcolor=white:fontsize=20:x=(w-text_w)/2:y=h*0.20:box=1:boxcolor=0x2a2a40@0.78:boxborderw=12:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
+              elif ov.get("type") == "stamp":
+                  parts.append(f"drawtext=text='{text}':fontcolor=yellow:fontsize=40:x=(w-text_w)/2:y=h*0.55:box=1:boxcolor=black@0.65:boxborderw=14:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
+          if not any(o.get("type")=="stamp" for o in (plan.get("overlays") or [])):
+              parts.append(f"drawtext=text='{esc(stamp)}':fontcolor=yellow:fontsize=40:x=(w-text_w)/2:y=h*0.55:box=1:boxcolor=black@0.65:boxborderw=14:enable='between(t\\,15.5\\,19.0)'")
+          vf = ",".join(parts) if parts else "null"
+          src, dst = "assets/blender/mike_classroom_raw.mp4", "assets/blender/mike_classroom.mp4"
+          if Path(src).exists():
+              if vf == "null":
                   subprocess.check_call(["cp", src, dst])
-              print("OUT", dst, Path(dst).stat().st_size)
+              else:
+                  try:
+                      subprocess.check_call(["ffmpeg","-y","-i",src,"-vf",vf,"-c:v","libx264","-pix_fmt","yuv420p","-crf","18","-c:a","copy","-movflags","+faststart",dst])
+                  except Exception:
+                      subprocess.check_call(["cp", src, dst])
+          print("CLASSROOM_OUT", Path(dst).exists())
           PY
 
       - name: render-studio
         if: ${{ github.event.inputs.env_mode != 'classroom' }}
         run: |
           if [ -f assets/mike/Mikeanim.glb ]; then GLB=assets/mike/Mikeanim.glb; else GLB=assets/mike/Mike.glb; fi
-          export PYTHONPATH="/usr/lib/python3/dist-packages:${HOME}/.local/lib/python3.12/site-packages:${HOME}/.local/lib/python3.13/site-packages:${PYTHONPATH}"
           TOPIC=$(python3 -c "import json; print(json.load(open('topic.json')).get('title',''))")
           LINE=$(python3 -c "import json; e=json.load(open('topic.json')).get('extract',''); print((e.split('.')[0]+'.')[:80])")
           export MIKE_ENV=studio
-          xvfb-run -a env PYTHONPATH="$PYTHONPATH" MIKE_ENV=studio blender -b -noaudio -P scripts/mike_teach_topic.py -- \
+          xvfb-run -a env MIKE_ENV=studio blender -b -noaudio -P scripts/mike_teach_topic.py -- \
             --glb "$GLB" --out assets/blender/mike_studio.mp4 \
             --voice assets/blender/mike_voice.wav \
             --width 720 --height 1280 --fps 24 --seconds 40 \
-            --topic "$TOPIC" --line "$LINE"
-          ls -lh assets/blender/mike_studio.mp4 2>/dev/null || true
+            --topic "$TOPIC" --line "$LINE" || true
+
+      - name: prepare-post-files
+        run: |
+          cp -f assets/blender/mike_classroom.mp4 output.mp4 2>/dev/null || cp -f assets/blender/mike_studio.mp4 output.mp4
+          cp -f assets/blender/mike_classroom.mp4 assets/blender/mike_3d_production.mp4 2>/dev/null || true
+          python3 - << 'P'
+          import json
+          from pathlib import Path
+          t = json.loads(Path("topic.json").read_text())
+          title = (t.get("title") or "Lesson").strip()[:90]
+          Path("title_short.txt").write_text(title + "\n")
+          Path("hook.txt").write_text(f"Ever notice this about {title}?\n")
+          Path("tiktok_caption.txt").write_text(f"{title} explained simple\n\n#learnontiktok #science #exam #studytok\n")
+          Path("tiktok_comment.txt").write_text("What should Mike teach next?\n")
+          print("POST_META", title)
+          P
+          ls -lh output.mp4
+
+      - name: buffer-post
+        continue-on-error: true
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          BUFFER_CHANNEL_ID: ${{ secrets.BUFFER_CHANNEL_ID }}
+          BUFFER_ORG_ID: ${{ secrets.BUFFER_ORG_ID }}
+        run: |
+          if [ -z "$BUFFER_API_KEY" ]; then echo "NO_BUFFER_SECRET"; exit 0; fi
+          python3 scripts/upload_buffer.py || true
+          cat buffer_result.json 2>/dev/null || true
+
+      - name: youtube-post
+        continue-on-error: true
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
+          YOUTUBE_PRIVACY: ${{ secrets.YOUTUBE_PRIVACY }}
+        run: |
+          if [ -z "$YOUTUBE_REFRESH_TOKEN" ]; then echo "NO_YT_SECRET"; exit 0; fi
+          python3 scripts/upload_youtube.py || true
+          cat youtube_result.json 2>/dev/null || true
 
       - name: commit-output
         continue-on-error: true
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/blender/mike_classroom.mp4 assets/blender/mike_studio.mp4 assets/blender/mike_voice.wav topic.json script.txt data/director.json || true
-          cp -f assets/blender/mike_classroom.mp4 assets/blender/mike_teach_topic.mp4 2>/dev/null || true
-          cp -f assets/blender/mike_classroom.mp4 assets/blender/mike_3d_production.mp4 2>/dev/null || true
-          git add assets/blender/mike_teach_topic.mp4 assets/blender/mike_3d_production.mp4 || true
+          git add assets/blender/mike_classroom.mp4 assets/blender/mike_studio.mp4 assets/blender/mike_3d_production.mp4 assets/blender/mike_voice.wav topic.json script.txt data/director.json data/seen_topics.json || true
           if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike 3D production: director v2 anims/cams/sfx/captions"
-            git push || echo "PUSH_FAIL_ok_pack_still_runs"
+            git commit -m "Mike 3D production post (live topic)"
+            git push || true
           fi
 
       - name: pack
@@ -295,5 +234,8 @@ jobs:
             data/director.json
             topic.json
             script.txt
+            output.mp4
+            buffer_result.json
+            youtube_result.json
           if-no-files-found: error
           retention-days: 14
