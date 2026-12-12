@@ -1,7 +1,20 @@
-name: blender-mike3d-test
+name: mike-3d-production
 
+# Production 3D Mike (classroom + studio).
+# Body: Walk + Tripo teach + Agree only (no Alert).
+# 2D daily remains primary (render-clip). This runs once/day + manual.
 on:
+  schedule:
+    # 20:15 WAT = 19:15 UTC (after 2D evening slot)
+    - cron: "15 19 * * *"
   workflow_dispatch:
+    inputs:
+      env_mode:
+        description: "classroom | studio | both"
+        required: false
+        default: "both"
+        type: choice
+        options: [both, classroom, studio]
   push:
     paths:
       - "data/force_blender3d.tick"
@@ -33,23 +46,36 @@ jobs:
         run: |
           mkdir -p assets/blender data
           python3 << 'PY'
-          import json, re
+          import json
           from pathlib import Path
           seed = Path("data/seed_topic.json")
+          topic_file = Path("topic.json")
           topic = {
-            "title": "Water cycle",
-            "extract": "The water cycle is the continuous movement of water on, above and below Earths surface. Main processes: evaporation, condensation, precipitation, infiltration and runoff. Energy from the sun drives evaporation; gravity drives rain and river flow.",
+            "title": "Photosynthesis",
+            "extract": "Photosynthesis is how green plants make food from sunlight, water and carbon dioxide. Chlorophyll in leaves traps light energy. The plant produces glucose and releases oxygen. Without it, most life on Earth would not have food or breathable air.",
             "bg": "classroom",
-            "topic_source": "blender3d_demo"
+            "topic_source": "mike3d_production"
           }
-          if seed.exists():
+          for p in (topic_file, seed):
+            if not p.exists():
+              continue
             try:
-              d = json.loads(seed.read_text())
-              if not d.get("disabled") and d.get("title") and len((d.get("extract") or "")) > 40:
-                topic = d
-                print("USING_SEED", topic["title"])
+              d = json.loads(p.read_text())
+              if d.get("disabled"):
+                continue
+              title = (d.get("title") or "").strip()
+              extract = (d.get("extract") or d.get("summary") or d.get("definition") or "").strip()
+              if title and len(extract) > 40:
+                topic = {
+                  "title": title,
+                  "extract": extract,
+                  "bg": d.get("bg") or "classroom",
+                  "topic_source": d.get("topic_source") or "shared_topic"
+                }
+                print("USING_TOPIC", p, title)
+                break
             except Exception as e:
-              print("seed skip", e)
+              print("topic skip", p, e)
           Path("topic.json").write_text(json.dumps(topic, indent=2))
           title = (topic.get("title") or "Lesson").strip()
           extract = (topic.get("extract") or "").strip()
@@ -57,16 +83,16 @@ jobs:
           script = (
             f"Ever notice this? {first}. "
             f"{extract} "
-            f"For your exam, remember the key drivers and the order of the steps. "
+            f"For your exam, remember the key idea and the order of the steps. "
             f"Say it out loud once. You have got this. Keep revising with me."
           )
           Path("script.txt").write_text(script.strip() + "\n")
           print("TOPIC", title)
           print("SCRIPT_WORDS", len(script.split()))
           PY
-          python3 scripts/mike_director.py
-          cat data/director.json
-          cat assets/blender/board_lines.txt
+          python3 scripts/mike_director.py || true
+          cat data/director.json 2>/dev/null || true
+          cat assets/blender/board_lines.txt 2>/dev/null || true
 
       - name: inject-dual-env-director
         run: |
@@ -74,7 +100,7 @@ jobs:
           from pathlib import Path
           teach = Path("scripts/mike_teach_topic.py")
           mouth = Path("scripts/mouth_head_vg.py").read_text() if Path("scripts/mouth_head_vg.py").exists() else ""
-          room = Path("scripts/classroom_env.py").read_text()
+          room = Path("scripts/classroom_env.py").read_text() if Path("scripts/classroom_env.py").exists() else ""
           t = teach.read_text()
           marker = chr(10) + 'if __name__ == "__main__":'
 
@@ -87,7 +113,7 @@ jobs:
           if mouth and "HEAD_VG" not in t and marker in t:
               t = t.replace(marker, chr(10) + "# --- Head-VG mouth ---" + chr(10) + mouth + chr(10) + marker, 1)
 
-          if "build_classroom" not in t:
+          if room and "build_classroom" not in t:
               mark = "from mathutils import Vector\n"
               if mark in t:
                   t = t.replace(mark, mark + "# --- classroom ---\n" + room + "\n", 1)
@@ -108,24 +134,25 @@ jobs:
               )
               t = t.replace("    setup_tripo_lights()", "    print('ENV_LIGHTS set')")
 
-          # Inject board-priority camera shots into animate_camera shot list if present
-          if "BOARD PRIORITY" not in t and "f_hook_peak" in t:
+          if "BOARD PRIORITY" not in t and "board_aim" not in t:
               old_shot = "(int(fps * 3.5), Vector((0.1, -3.2, mid.z + 0.12)), mid, 42),\n"
-              new_shot = (
-                  "(int(fps * 3.5), Vector((0.1, -3.2, mid.z + 0.12)), mid, 42),\n"
-                  "        # BOARD PRIORITY — board large, character edge still visible\n"
-                  "        (int(fps * 5.5), Vector((0.35, -1.15, 2.05)), Vector((0.0, 2.6, 2.05)), 40),\n"
-                  "        (int(fps * 9.0), Vector((0.55, -1.35, 2.10)), Vector((0.1, 2.6, 2.10)), 38),\n"
-              )
-              t = t.replace(old_shot, new_shot)
+              if old_shot in t:
+                  new_shot = (
+                      "(int(fps * 3.5), Vector((0.1, -3.2, mid.z + 0.12)), mid, 42),\n"
+                      "        # BOARD PRIORITY\n"
+                      "        (int(fps * 5.5), Vector((0.35, -1.15, 2.05)), Vector((0.0, 2.6, 2.05)), 40),\n"
+                      "        (int(fps * 9.0), Vector((0.55, -1.35, 2.10)), Vector((0.1, 2.6, 2.10)), 38),\n"
+                  )
+                  t = t.replace(old_shot, new_shot)
 
           t = t.replace('shading.light = "STUDIO"', 'shading.light = "FLAT"')
           t = t.replace("kb = ensure_mouth_shape_key(body)", "kb = ensure_mouth_shape_key(body, arm)")
+          t = t.replace('by_name.get("Alert")', 'None  # Alert banned in production')
           teach.write_text(t)
-          print("INJECTED_DIRECTOR", teach.stat().st_size)
+          print("INJECTED_PRODUCTION", teach.stat().st_size)
           PY
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
-          grep -n "build_classroom\|BOARD PRIORITY\|hook-zoom\|tripo_teach" scripts/mike_teach_topic.py | head -20
+          grep -n "build_classroom\|Alert\|tripo_teach\|agree\|BOARD" scripts/mike_teach_topic.py | head -25
 
       - name: assemble-mike-glb
         run: |
@@ -147,6 +174,7 @@ jobs:
           ls -lh assets/blender/mike_voice.wav
 
       - name: render-classroom
+        if: ${{ github.event.inputs.env_mode != 'studio' }}
         run: |
           mkdir -p assets/blender
           if [ -f assets/mike/Mikeanim.glb ]; then GLB=assets/mike/Mikeanim.glb; else GLB=assets/mike/Mike.glb; fi
@@ -164,6 +192,7 @@ jobs:
           ls -lh assets/blender/mike_classroom_raw.mp4
 
       - name: overlay-director-stamps
+        if: ${{ github.event.inputs.env_mode != 'studio' }}
         run: |
           python3 << 'PY'
           import json, subprocess
@@ -229,6 +258,7 @@ jobs:
           PY
 
       - name: render-studio
+        if: ${{ github.event.inputs.env_mode != 'classroom' }}
         run: |
           if [ -f assets/mike/Mikeanim.glb ]; then GLB=assets/mike/Mikeanim.glb; else GLB=assets/mike/Mike.glb; fi
           export PYTHONPATH="/usr/lib/python3/dist-packages:${HOME}/.local/lib/python3.12/site-packages:${HOME}/.local/lib/python3.13/site-packages:${PYTHONPATH}"
@@ -242,7 +272,7 @@ jobs:
             --width 720 --height 1280 --fps 24 --seconds 40 \
             --topic "$TOPIC" \
             --line "$LINE"
-          if [ -f assets/blender/mike_studio.mp4 ]; then
+          if [ -f assets/blender/mike_studio.mp4 ] && [ -f data/director.json ]; then
             STAMP=$(python3 -c "import json; print(json.load(open('data/director.json')).get('stamp','EXAM TIP')[:24])")
             THINK=$(python3 -c "import json; print(json.load(open('data/director.json')).get('think','')[:56])")
             ffmpeg -y -i assets/blender/mike_studio.mp4 \
@@ -250,7 +280,7 @@ jobs:
               -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a copy -movflags +faststart assets/blender/mike_studio_ov.mp4 \
               && mv assets/blender/mike_studio_ov.mp4 assets/blender/mike_studio.mp4 || true
           fi
-          ls -lh assets/blender/mike_studio.mp4
+          ls -lh assets/blender/mike_studio.mp4 2>/dev/null || true
 
       - name: commit-output
         continue-on-error: true
@@ -259,22 +289,24 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add assets/blender/mike_classroom.mp4 assets/blender/mike_studio.mp4 assets/blender/mike_voice.wav topic.json script.txt data/director.json || true
           cp -f assets/blender/mike_classroom.mp4 assets/blender/mike_teach_topic.mp4 2>/dev/null || true
-          git add assets/blender/mike_teach_topic.mp4 || true
+          cp -f assets/blender/mike_classroom.mp4 assets/blender/mike_3d_production.mp4 2>/dev/null || true
+          git add assets/blender/mike_teach_topic.mp4 assets/blender/mike_3d_production.mp4 || true
           if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike dual env v22: director, board cam, stamps, think bubble"
+            git commit -m "Mike 3D production: Walk+Tripo+Agree, board, director stamps"
             git push || echo "PUSH_FAIL_ok_pack_still_runs"
           fi
 
       - name: pack
         uses: actions/upload-artifact@v4
         with:
-          name: mike-teach-dual
+          name: mike-3d-production
           path: |
             assets/blender/mike_classroom.mp4
             assets/blender/mike_studio.mp4
+            assets/blender/mike_3d_production.mp4
             assets/blender/mike_voice.wav
             data/director.json
             topic.json
             script.txt
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
