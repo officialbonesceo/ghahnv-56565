@@ -1,14 +1,12 @@
-name: qxil-job
+name: qxil-job-2d-PAUSED
 
 on:
+  # 2D PAUSED — production is 3D Mike only (mike-3d-production)
   workflow_dispatch:
-  schedule:
-    # 2 normal teaching videos per day (WAT ≈ UTC+1 → 09:15 & 17:15 WAT)
-    - cron: "15 8 * * *"
-    - cron: "15 16 * * *"
+  # schedule disabled
   push:
     paths:
-      - "data/force_run.tick"
+      - "data/force_2d_manual.tick"
 
 permissions:
   contents: write
@@ -25,202 +23,11 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-
-      - name: schedule-diag
+      - name: paused
         run: |
-          echo "event=${{ github.event_name }}"
-          date -u
-          echo "VOICE=$VOICE RATE=$RATE"
-          if [ -f data/youtube_only.tick ]; then echo "MODE=youtube_only"; fi
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-
-      - name: deps-sys
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg unzip fonts-dejavu-core fonts-liberation fonts-freefont-ttf fonts-noto-core fonts-ubuntu || true
-          fc-list : family | head -40 || true
-
-      - name: deps-py
-        run: |
-          pip install --upgrade pip
-          pip install edge-tts Pillow requests pytrends
-          pip install google-api-python-client google-auth google-auth-oauthlib
-          pip install llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu || pip install llama-cpp-python || true
-
-      - name: host-layers
-        run: python scripts/write_mezi_assets.py
-
-      - name: cache-classrooms
-        uses: actions/cache@v4
-        with:
-          path: assets/classrooms
-          key: classrooms-v1-${{ hashFiles('data/environments.json') }}
-
-      - name: prepare-classrooms
-        continue-on-error: true
-        timeout-minutes: 5
-        run: |
-          python scripts/prepare_classroom_images.py
-          ls -lh assets/classrooms 2>/dev/null || echo "no photo classrooms yet"
-
-      - name: trends
-        continue-on-error: true
-        timeout-minutes: 3
-        run: |
-          python scripts/fetch_trends.py || true
-          cat data/trending_topics.json || true
-
-      - name: topic
-        timeout-minutes: 8
-        run: |
-          python scripts/fetch_topics_offline_patch.py
-          python scripts/fetch_topics.py topic.json
-          echo "--- topic.json ---"
-          cat topic.json
-          python -c "import json; t=json.load(open('topic.json')); assert t.get('extract') and len(t['extract'])>40; assert 'petroleum' not in t.get('title','').lower() and 'refiner' not in t.get('title','').lower(), t"
-
-      - name: commit-seen-topics
-        continue-on-error: true
-        run: |
-          git config user.name "mike-bot"
-          git config user.email "bot@users.noreply.github.com"
-          git add data/seen_topics.json data/trending_topics.json data/seed_topic.json || true
-          git diff --cached --quiet || git commit -m "chore: mark topic seen + trends + seed state"
-          git push || true
-
-      - name: cache-phi2
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.MODEL_DIR }}
-          key: phi2-q4km-v1
-
-      - name: download-phi2
-        run: |
-          mkdir -p "$MODEL_DIR"
-          [ -f "$MODEL_DIR/$PHI_FILE" ] || curl -L --fail -o "$MODEL_DIR/$PHI_FILE" "$PHI_URL" || true
-          ls -lh "$MODEL_DIR" || true
-
-      - name: script
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
-          GOOGLE_AI_API_KEY: ${{ secrets.GOOGLE_AI_API_KEY }}
-          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENROUTER_MODEL: ${{ env.OPENROUTER_MODEL }}
-        run: |
-          python scripts/generate_script.py --topic topic.json --model "$MODEL_DIR/$PHI_FILE" --try-llm --out script_job.json
-          python -c "import json; d=json.load(open('script_job.json')); e=d.get('engine',''); assert e and not e.startswith('template'), e; print(e, d.get('short_title'), len(d.get('script','').split()), 'words'); print(d.get('script','')[:240]); print('DYK', d.get('did_you_know')); print('DEF', d.get('definition'))"
-          test -s script.txt || python -c "import json; Path=__import__('pathlib').Path; s=json.load(open('script_job.json')).get('script',''); Path('script.txt').write_text(s.strip()+chr(10)); assert s.strip(), 'empty script'"
-          wc -w script.txt
-
-      - name: topic-image
-        continue-on-error: true
-        run: |
-          python scripts/fetch_topic_image.py || true
-          ls -lh topic_image.jpg 2>/dev/null || echo "no topic image"
-
-      - name: tts
-        run: |
-          if [ ! -s script.txt ]; then
-            python -c "import json; from pathlib import Path; s=json.load(open('script_job.json')).get('script',''); Path('script.txt').write_text(s.strip()+chr(10)); assert s.strip(), 'empty script'"
-          fi
-          python scripts/render_clip.py --text "$(cat script.txt)" --voice "$VOICE" --rate="$RATE" --audio-out speech.mp3
-          ffmpeg -y -i speech.mp3 -ar 16000 -ac 1 speech.wav
-          DUR=$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 speech.mp3)
-          echo "AUDIO_DUR=$DUR"
-          python scripts/cap_audio_60s.py
-
-      - name: cache-lips
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.RHUBARB_DIR }}
-          key: rhubarb-1-13-0-linux
-
-      - name: lips-bin
-        run: bash scripts/ci_install_rhubarb.sh
-
-      - name: lips
-        continue-on-error: true
-        run: ${{ env.RHUBARB_DIR }}/rhubarb -f json -o mouth.json --extendedShapes "GHX" speech.wav
-
-      - name: render-1080
-        run: bash scripts/ci_render.sh
-
-      - name: verify-video
-        run: |
-          ls -lh output.mp4
-          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_name,width,height -of default output.mp4
-          ls -lh captions.srt 2>/dev/null || echo "no captions.srt"
-          cat env_used.json 2>/dev/null || true
-
-      - name: consume-seed-after-success
-        continue-on-error: true
-        run: |
-          git config user.name "mike-bot"
-          git config user.email "bot@users.noreply.github.com"
-          mkdir -p data
-          printf '%s\n' '{"disabled": true, "note": "consumed after successful run"}' > data/seed_topic.json
-          git add data/seed_topic.json data/seen_topics.json || true
-          git diff --cached --quiet || git commit -m "chore: consume seed after successful run"
-          git push || true
-
-      - name: buffer
-        continue-on-error: true
-        env:
-          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
-          BUFFER_CHANNEL_ID: ${{ secrets.BUFFER_CHANNEL_ID }}
-          BUFFER_ORG_ID: ${{ secrets.BUFFER_ORG_ID }}
-          VIDEO_PUBLIC_URL: ${{ secrets.VIDEO_PUBLIC_URL }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if [ -f data/youtube_only.tick ]; then
-            echo "SKIP buffer (youtube_only.tick present)"
-            exit 0
-          fi
-          python scripts/upload_buffer.py
-
-      - name: youtube
-        continue-on-error: true
-        env:
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
-          YOUTUBE_PRIVACY: ${{ secrets.YOUTUBE_PRIVACY }}
-        run: |
-          python scripts/upload_youtube.py
-          cat youtube_result.json || true
-
-      - name: pack
-        uses: actions/upload-artifact@v4
-        with:
-          name: mike-tiktok
-          path: |
-            output.mp4
-            script.txt
-            script_job.json
-            moves.json
-            topic.json
-            topic_image.jpg
-            topic_image.json
-            data/trending_topics.json
-            tiktok_caption.txt
-            tiktok_comment.txt
-            mouth.json
-            buffer_result.json
-            youtube_result.json
-            captions.srt
-            title_short.txt
-            hook.txt
-            thumb_style.txt
-            env_used.json
-          if-no-files-found: error
-          retention-days: 3
+          echo "2D Mike is PAUSED. Use workflow mike-3d-production for posts."
+          echo "Manual 2D only via data/force_2d_manual.tick — not used in production."
+          exit 0
