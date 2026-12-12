@@ -1,50 +1,193 @@
 {
-  "version": 1,
-  "title": "Water cycle",
+  "version": 2,
+  "title": "Genetic method",
   "hook": "notice",
-  "stamp": "STEP",
-  "think": "The water cycle is the continuous movement of\u2026",
+  "stamp": "REMEMBER",
+  "think": "The genetic method is a method of teaching\u2026",
   "board_lines": [
-    "Water cycle",
-    "The water cycle is the continuous movement of wa",
-    "Main processes: evaporation, condensation, preci",
-    "Energy from the sun drives evaporation; gravity "
+    "Genetic method",
+    "The genetic method is a method of teaching mathe",
+    "As an alternative to the axiomatic system, the m"
+  ],
+  "animations": [
+    {
+      "t": 0.0,
+      "t_end": 0.6,
+      "anim": "walk",
+      "pool": [
+        "walk",
+        "tripo_teach",
+        "agree"
+      ]
+    },
+    {
+      "t": 0.6,
+      "t_end": 4.0,
+      "anim": "tripo_teach",
+      "pool": [
+        "walk",
+        "tripo_teach",
+        "agree"
+      ]
+    },
+    {
+      "t": 4.0,
+      "t_end": 10.0,
+      "anim": "agree",
+      "pool": [
+        "walk",
+        "tripo_teach",
+        "agree"
+      ]
+    },
+    {
+      "t": 10.0,
+      "t_end": 18.0,
+      "anim": "agree",
+      "pool": [
+        "walk",
+        "tripo_teach",
+        "agree"
+      ]
+    },
+    {
+      "t": 18.0,
+      "t_end": 40.0,
+      "anim": "agree",
+      "pool": [
+        "walk",
+        "tripo_teach",
+        "agree"
+      ]
+    }
+  ],
+  "animation_pool": [
+    "walk",
+    "tripo_teach",
+    "agree"
   ],
   "camera": [
     {
       "t": 0.0,
       "mode": "full",
-      "note": "room + full body"
+      "note": "room + full body establish",
+      "sfx": "none"
     },
     {
-      "t": 0.8,
+      "t": 0.7,
       "mode": "face_slam",
-      "note": "hook slam to face"
+      "note": "hard zoom to face for hook",
+      "sfx": "whoosh_slam"
     },
     {
-      "t": 2.4,
+      "t": 2.2,
+      "mode": "pull_back",
+      "note": "pull to show board + body",
+      "sfx": "whoosh"
+    },
+    {
+      "t": 3.8,
       "mode": "medium",
-      "note": "pull back teach"
+      "note": "waist-up teach",
+      "sfx": "soft_pop"
     },
     {
       "t": 5.5,
       "mode": "board",
-      "note": "board priority, hand in frame"
+      "note": "board priority, hand edge visible",
+      "sfx": "whoosh"
     },
     {
-      "t": 11.0,
+      "t": 9.5,
+      "mode": "board",
+      "note": "board priority, hand edge visible",
+      "sfx": "whoosh"
+    },
+    {
+      "t": 12.0,
       "mode": "side",
-      "note": "side energy"
+      "note": "side energy angle",
+      "sfx": "whoosh"
     },
     {
       "t": 16.0,
       "mode": "face_soft",
-      "note": "soft close for stamp"
+      "note": "soft close for stamp/recap",
+      "sfx": "soft_pop"
     },
     {
-      "t": 22.0,
+      "t": 20.0,
+      "mode": "face_soft",
+      "note": "soft close for stamp/recap",
+      "sfx": "soft_pop"
+    },
+    {
+      "t": 26.0,
       "mode": "medium",
-      "note": "end hold"
+      "note": "waist-up teach",
+      "sfx": "soft_pop"
+    }
+  ],
+  "sfx": [
+    {
+      "t": 0.62,
+      "kind": "whoosh",
+      "gain": 0.55
+    },
+    {
+      "t": 0.7,
+      "kind": "slam",
+      "gain": 0.85
+    },
+    {
+      "t": 2.1500000000000004,
+      "kind": "whoosh",
+      "gain": 0.4
+    },
+    {
+      "t": 3.8,
+      "kind": "soft_pop",
+      "gain": 0.35
+    },
+    {
+      "t": 5.45,
+      "kind": "whoosh",
+      "gain": 0.4
+    },
+    {
+      "t": 9.45,
+      "kind": "whoosh",
+      "gain": 0.4
+    },
+    {
+      "t": 11.95,
+      "kind": "whoosh",
+      "gain": 0.4
+    },
+    {
+      "t": 15.44,
+      "kind": "whoosh",
+      "gain": 0.45
+    },
+    {
+      "t": 15.5,
+      "kind": "slam",
+      "gain": 0.9
+    },
+    {
+      "t": 16.0,
+      "kind": "soft_pop",
+      "gain": 0.35
+    },
+    {
+      "t": 20.0,
+      "kind": "soft_pop",
+      "gain": 0.35
+    },
+    {
+      "t": 26.0,
+      "kind": "soft_pop",
+      "gain": 0.35
     }
   ],
   "overlays": [
@@ -52,14 +195,161 @@
       "t": 1.0,
       "dur": 2.2,
       "type": "think",
-      "text": "The water cycle is the continuous movement of\u2026"
+      "text": "The genetic method is a method of teaching\u2026"
     },
     {
       "t": 15.5,
       "dur": 3.5,
       "type": "stamp",
-      "text": "STEP"
+      "text": "REMEMBER"
     }
   ],
-  "script_preview": "Ever notice this? The water cycle is the continuous movement of water on, above and below Earths surface. The water cycle is the continuous movement of water on, above and below Earths surface. Main p"
+  "captions": [
+    {
+      "t": 0.8,
+      "dur": 2.4,
+      "text": "Ever notice this",
+      "y": 0.42,
+      "style": "capsule"
+    },
+    {
+      "t": 3.4,
+      "dur": 2.4,
+      "text": "The genetic method is a method",
+      "y": 0.42,
+      "style": "capsule"
+    },
+    {
+      "t": 6.0,
+      "dur": 2.4,
+      "text": "of teaching mathematics coine\u2026",
+      "y": 0.42,
+      "style": "capsule"
+    },
+    {
+      "t": 8.6,
+      "dur": 2.4,
+      "text": "Toeplitz in 1927",
+      "y": 0.42,
+      "style": "capsule"
+    },
+    {
+      "t": 11.2,
+      "dur": 2.4,
+      "text": "The genetic method is a method",
+      "y": 0.42,
+      "style": "capsule"
+    },
+    {
+      "t": 13.8,
+      "dur": 2.4,
+      "text": "of teaching mathematics coine\u2026",
+      "y": 0.42,
+      "style": "capsule"
+    },
+    {
+      "t": 16.4,
+      "dur": 2.4,
+      "text": "Toeplitz in 1927",
+      "y": 0.42,
+      "style": "capsule"
+    },
+    {
+      "t": 19.0,
+      "dur": 2.4,
+      "text": "As an alternative to the axio\u2026",
+      "y": 0.42,
+      "style": "capsule"
+    }
+  ],
+  "caption_safe": {
+    "style": "capsule",
+    "font_weight": "bold",
+    "max_words": 6,
+    "max_chars": 32,
+    "fontsize_ratio": 0.038,
+    "box": true,
+    "box_opacity": 0.72,
+    "x_align": "center",
+    "y_min": 0.36,
+    "y_max": 0.5,
+    "y_default": 0.42,
+    "avoid": {
+      "top_left_profile": {
+        "x": [
+          0.0,
+          0.28
+        ],
+        "y": [
+          0.0,
+          0.14
+        ]
+      },
+      "top_right_menu": {
+        "x": [
+          0.78,
+          1.0
+        ],
+        "y": [
+          0.0,
+          0.12
+        ]
+      },
+      "right_actions": {
+        "x": [
+          0.82,
+          1.0
+        ],
+        "y": [
+          0.35,
+          0.78
+        ]
+      },
+      "bottom_desc": {
+        "x": [
+          0.0,
+          1.0
+        ],
+        "y": [
+          0.82,
+          1.0
+        ]
+      },
+      "bottom_captions_ui": {
+        "x": [
+          0.0,
+          1.0
+        ],
+        "y": [
+          0.72,
+          0.88
+        ]
+      }
+    }
+  },
+  "props": [
+    "calculator",
+    "sigma"
+  ],
+  "prop_sources": {
+    "primary": "https://lucide.dev",
+    "also": [
+      "https://tabler.io/icons",
+      "https://fonts.google.com/icons",
+      "https://css.gg"
+    ],
+    "avoid_free_tier_credit": [
+      "flaticon",
+      "icons8 free",
+      "noun project free"
+    ]
+  },
+  "voice": {
+    "style": "cartoon_clear",
+    "edge_voice": "en-US-GuyNeural",
+    "rate": "+35%",
+    "pitch": "+12Hz",
+    "note": "faster cartoon but still human-understandable"
+  },
+  "script_preview": "Ever notice this? The genetic method is a method of teaching mathematics coined by Otto Toeplitz in 1927. The genetic method is a method of teaching mathematics coined by Otto Toeplitz in 1927. As an "
 }
