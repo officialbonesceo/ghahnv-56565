@@ -105,7 +105,6 @@ def ensure_textures_visible(body):
                     print("TEX", node.image.name)
 
 def ensure_mouth_shape_key(body, arm=None):
-    """Lower-face only, relative to Head bone — never forehead."""
     me = body.data
     if me.shape_keys is None:
         body.shape_key_add(name="Basis", from_mix=False)
@@ -115,7 +114,6 @@ def ensure_mouth_shape_key(body, arm=None):
                 body.shape_key_remove(key=kb)
             except Exception:
                 pass
-
     head_w = None
     if arm is not None:
         for nm in ("mixamorig:Head", "Head", "mixamorig:head", "head"):
@@ -123,7 +121,6 @@ def ensure_mouth_shape_key(body, arm=None):
             if pb is not None:
                 head_w = (arm.matrix_world @ pb.matrix) @ Vector((0, 0, 0))
                 break
-
     xs = [v.co.x for v in me.vertices]
     ys = [v.co.y for v in me.vertices]
     zs = [v.co.z for v in me.vertices]
@@ -132,7 +129,6 @@ def ensure_mouth_shape_key(body, arm=None):
     size = mx - mn
     h = max(size.z, 1e-6)
     cx = (mn.x + mx.x) * 0.5
-
     head_local_z = None
     if head_w is not None and body is not None:
         try:
@@ -142,22 +138,18 @@ def ensure_mouth_shape_key(body, arm=None):
             print("HEAD_LOCAL_Z", round(head_local_z, 4))
         except Exception as e:
             print("HEAD_XFORM", e)
-
     if head_local_z is not None:
         mouth_z1 = head_local_z - h * 0.02
         mouth_z0 = head_local_z - h * 0.14
     else:
         mouth_z1 = mn.z + h * 0.88
         mouth_z0 = mn.z + h * 0.78
-
     if mouth_z0 > mouth_z1:
         mouth_z0, mouth_z1 = mouth_z1, mouth_z0
-
     mouth_x_half = size.x * 0.10
     lower_down = h * 0.018
     upper_up = h * 0.005
     fwd = h * 0.006
-
     kb = body.shape_key_add(name="mouth_open", from_mix=False)
     moved = 0
     for i, v in enumerate(me.vertices):
@@ -184,24 +176,12 @@ def ensure_mouth_shape_key(body, arm=None):
                 continue
             kb.data[i].co.z += upper_up * lip
             moved += 1
-
-    print("SHAPEKEY_MOUTH_MOVED", moved, "band", round(mouth_z0, 4), round(mouth_z1, 4))
-    if moved < 12:
-        print("MOUTH_WEAK — subtle fallback below mid-head")
-        mid_face = (mn.z + mx.z) * 0.5 + h * 0.25
-        for i, v in enumerate(me.vertices):
-            if v.co.z < mid_face or v.co.z > mn.z + h * 0.92:
-                continue
-            if abs(v.co.x - cx) > size.x * 0.12:
-                continue
-            kb.data[i].co.z -= lower_down * 0.5
-            moved += 1
-        print("SHAPEKEY_FALLBACK", moved)
+    print("SHAPEKEY_MOUTH_MOVED", moved)
     kb.value = 0.0
     return kb
 
 def sequence_body(arm, fps, total):
-    """Default Mixamo + Tripo teaching clip only. No custom arm keyframes."""
+    """Production teaching body only: Walk + Tripo teach + Agree. No Alert."""
     if arm is None:
         return
     if not arm.animation_data:
@@ -209,14 +189,13 @@ def sequence_body(arm, fps, total):
     by_name = {a.name: a for a in bpy.data.actions}
     walk = by_name.get("Casual_Walk") or by_name.get("Walking")
     agree = by_name.get("Agree_Gesture")
-    alert = by_name.get("Alert")
-    # Tripo AI self-created teaching gesture (unnamed UUID clip)
+    # Alert intentionally unused — absurd for teaching
     tripo = None
     for a in bpy.data.actions:
         if a.name.startswith("_"):
             tripo = a
             break
-    explain = agree or alert or tripo or walk
+    explain = agree or tripo or walk
     while arm.animation_data.nla_tracks:
         arm.animation_data.nla_tracks.remove(arm.animation_data.nla_tracks[0])
     arm.animation_data.action = None
@@ -239,7 +218,6 @@ def sequence_body(arm, fps, total):
             pass
         print("BODY", name, action.name, start, end)
 
-    # Short walk-in, then cycle teaching clips for variety (no custom hands)
     f1 = max(1, int(fps * 0.6))
     f2 = int(fps * 4.0)
     f3 = int(fps * 10.0)
@@ -247,7 +225,7 @@ def sequence_body(arm, fps, total):
     add_strip(walk or explain, 1, f1, "walk")
     add_strip(tripo or agree or explain, f1 + 1, f2, "tripo_teach")
     add_strip(agree or explain, f2 + 1, f3, "agree")
-    add_strip(alert or agree or explain, f3 + 1, f4, "alert")
+    add_strip(tripo or agree or explain, f3 + 1, f4, "tripo2")
     add_strip(agree or tripo or explain, f4 + 1, total, "agree_hold")
 
 def wav_rms_envelope(path, fps, total_frames):
@@ -334,65 +312,38 @@ def setup_tripo_lights():
     world.color = (0.06, 0.06, 0.07)
 
 def animate_camera(arm, body, fps, total):
-    """Hook pattern: full body -> fast face zoom (1-3s) -> pull back to teach."""
     bpy.context.view_layer.update()
     head = bone_world(arm, "mixamorig:Head") or bone_world(arm, "Head") or Vector((0, 0.8, 1.45))
     hips = bone_world(arm, "mixamorig:Hips") or Vector((0, 0.8, 0.75))
     mid = Vector((0.0, hips.y, (head.z + hips.z) * 0.5))
+    board_aim = Vector((0.0, 2.6, 2.05))
     bpy.ops.object.camera_add(location=(0, -5.5, mid.z + 0.2))
     cam = bpy.context.active_object
     cam.data.lens = 40
     bpy.context.scene.camera = cam
-
-    # times in frames
-    f_full = 1
-    f_hook_start = max(2, int(fps * 0.8))
-    f_hook_peak = int(fps * 2.2)
-    f_pull = int(fps * 3.5)
-    f_side = int(fps * 9.0)
-    f_close = int(fps * 16.0)
-    f_end = total
-
+    f = fps
     shots = [
-        # full body + room (hook setup)
-        (f_full, Vector((0.15, -6.2, mid.z + 0.35)), mid, 38),
-        # hold full for hook line start
-        (f_hook_start, Vector((0.12, -5.8, mid.z + 0.28)), mid, 40),
-        # FAST zoom to face (slam)
-        (f_hook_peak, Vector((0.05, -1.45, head.z + 0.02)), head, 52),
-        # pull back to medium teach
-        (f_pull, Vector((0.1, -3.2, mid.z + 0.12)), mid, 42),
-        # slight side energy
-        (f_side, Vector((1.8, -2.8, mid.z + 0.1)), mid, 44),
-        # soft close for key point
-        (f_close, Vector((0.08, -2.0, head.z - 0.05)), head + Vector((0, 0, -0.05)), 48),
-        # end medium
-        (f_end, Vector((0.0, -3.0, mid.z + 0.1)), mid, 42),
+        (1, Vector((0.15, -6.2, mid.z + 0.35)), mid, 38),
+        (max(2, int(f * 0.8)), Vector((0.12, -5.8, mid.z + 0.28)), mid, 40),
+        (int(f * 2.2), Vector((0.05, -1.45, head.z + 0.02)), head, 52),
+        (int(f * 3.5), Vector((0.1, -3.2, mid.z + 0.12)), mid, 42),
+        (int(f * 5.5), Vector((0.35, -1.15, 2.05)), board_aim, 40),
+        (int(f * 9.0), Vector((0.55, -1.35, 2.10)), board_aim + Vector((0.1, 0, 0)), 38),
+        (int(f * 12.0), Vector((1.9, -2.7, mid.z + 0.1)), mid, 44),
+        (int(f * 16.0), Vector((0.08, -2.0, head.z - 0.05)), head + Vector((0, 0, -0.05)), 48),
+        (total, Vector((0.0, -3.0, mid.z + 0.1)), mid, 42),
     ]
-    for f, loc, aim, lens in shots:
+    for fr, loc, aim, lens in shots:
         cam.location = loc
         cam.rotation_euler = (aim - loc).to_track_quat("-Z", "Y").to_euler()
         cam.data.lens = lens
-        cam.keyframe_insert(data_path="location", frame=f)
-        cam.keyframe_insert(data_path="rotation_euler", frame=f)
+        cam.keyframe_insert(data_path="location", frame=fr)
+        cam.keyframe_insert(data_path="rotation_euler", frame=fr)
         try:
-            cam.data.keyframe_insert(data_path="lens", frame=f)
+            cam.data.keyframe_insert(data_path="lens", frame=fr)
         except Exception:
             pass
-    # Linear interpolation on slam segment for fast feel
-    try:
-        if cam.animation_data and cam.animation_data.action:
-            act = cam.animation_data.action
-            for fc in getattr(act, "fcurves", []) or []:
-                for kp in fc.keyframe_points:
-                    # frames around hook peak use BEZIER but short distance = slam
-                    if f_hook_start <= kp.co.x <= f_hook_peak + 2:
-                        kp.interpolation = "LINEAR"
-                    else:
-                        kp.interpolation = "BEZIER"
-    except Exception as e:
-        print("CAM_INTERP", e)
-    print("CAMERA hook-zoom ok")
+    print("CAMERA hook+board-priority ok")
     return cam
 
 def setup_workbench(scene):
@@ -441,9 +392,7 @@ def mux_video(frame_dir, out, fps, topic, line, voice):
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", str(raw),
     ])
     def esc(s):
-        return s.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "%%")
-    # Title top-safe; caption MID-screen (Do this) — avoid bottom UI / right buttons
-    # y ~ 42% of height for mid captions; left margin avoids right action column
+        return str(s).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "%%")
     vf = (
         f"drawtext=text='{esc(topic)}':fontcolor=white:fontsize=32:x=(w-text_w)/2:y=h*0.08:"
         f"box=1:boxcolor=black@0.45:boxborderw=10,"
@@ -471,22 +420,7 @@ def mux_video(frame_dir, out, fps, topic, line, voice):
                 "-movflags", "+faststart", str(out),
             ])
     else:
-        try:
-            subprocess.check_call([
-                "ffmpeg", "-y", "-i", str(raw), "-vf", vf,
-                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
-                "-movflags", "+faststart", str(out),
-            ])
-        except subprocess.CalledProcessError:
-            subprocess.check_call(["cp", str(raw), str(out)])
-    try:
-        probe = subprocess.check_output([
-            "ffprobe", "-v", "error", "-select_streams", "a",
-            "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(out),
-        ], text=True).strip()
-        print("AUDIO_STREAMS", probe or "NONE")
-    except Exception as e:
-        print("PROBE", e)
+        subprocess.check_call(["cp", str(raw), str(out)])
     print("OUT", out, out.stat().st_size)
 
 def main():
@@ -526,7 +460,6 @@ def main():
     ensure_textures_visible(body)
     kb = ensure_mouth_shape_key(body, arm)
     sequence_body(arm, fps, total)
-    # NO custom hands — Mixamo/Tripo body only
     animate_mouth_from_audio(kb, fps, total, voice if voice.exists() else None)
     setup_tripo_lights()
     animate_camera(arm, body, fps, total)
