@@ -5,7 +5,6 @@ name: mike-3d-production
 # 2D daily remains primary (render-clip). This runs once/day + manual.
 on:
   schedule:
-    # 20:15 WAT = 19:15 UTC (after 2D evening slot)
     - cron: "15 19 * * *"
   workflow_dispatch:
     inputs:
@@ -92,7 +91,6 @@ jobs:
           PY
           python3 scripts/mike_director.py || true
           cat data/director.json 2>/dev/null || true
-          cat assets/blender/board_lines.txt 2>/dev/null || true
 
       - name: inject-dual-env-director
         run: |
@@ -103,16 +101,12 @@ jobs:
           room = Path("scripts/classroom_env.py").read_text() if Path("scripts/classroom_env.py").exists() else ""
           t = teach.read_text()
           marker = chr(10) + 'if __name__ == "__main__":'
-
           for bad in (
               "    animate_teach_hands(arm, fps, total)\n",
-              "    _scr = Path('script.txt').read_text() if Path('script.txt').exists() else ''\n    animate_teach_hands(arm, fps, total, script=_scr, topic=topic)\n",
           ):
               t = t.replace(bad, "")
-
           if mouth and "HEAD_VG" not in t and marker in t:
               t = t.replace(marker, chr(10) + "# --- Head-VG mouth ---" + chr(10) + mouth + chr(10) + marker, 1)
-
           if room and "build_classroom" not in t:
               mark = "from mathutils import Vector\n"
               if mark in t:
@@ -133,18 +127,6 @@ jobs:
                   "        build_classroom(_lines)\n",
               )
               t = t.replace("    setup_tripo_lights()", "    print('ENV_LIGHTS set')")
-
-          if "BOARD PRIORITY" not in t and "board_aim" not in t:
-              old_shot = "(int(fps * 3.5), Vector((0.1, -3.2, mid.z + 0.12)), mid, 42),\n"
-              if old_shot in t:
-                  new_shot = (
-                      "(int(fps * 3.5), Vector((0.1, -3.2, mid.z + 0.12)), mid, 42),\n"
-                      "        # BOARD PRIORITY\n"
-                      "        (int(fps * 5.5), Vector((0.35, -1.15, 2.05)), Vector((0.0, 2.6, 2.05)), 40),\n"
-                      "        (int(fps * 9.0), Vector((0.55, -1.35, 2.10)), Vector((0.1, 2.6, 2.10)), 38),\n"
-                  )
-                  t = t.replace(old_shot, new_shot)
-
           t = t.replace('shading.light = "STUDIO"', 'shading.light = "FLAT"')
           t = t.replace("kb = ensure_mouth_shape_key(body)", "kb = ensure_mouth_shape_key(body, arm)")
           t = t.replace('by_name.get("Alert")', 'None  # Alert banned in production')
@@ -152,7 +134,6 @@ jobs:
           print("INJECTED_PRODUCTION", teach.stat().st_size)
           PY
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
-          grep -n "build_classroom\|Alert\|tripo_teach\|agree\|BOARD" scripts/mike_teach_topic.py | head -25
 
       - name: assemble-mike-glb
         run: |
@@ -166,8 +147,9 @@ jobs:
           mkdir -p assets/blender
           export PYTHONPATH="/usr/lib/python3/dist-packages:${HOME}/.local/lib/python3.12/site-packages:${HOME}/.local/lib/python3.13/site-packages:${PYTHONPATH}"
           SCRIPT=$(cat script.txt)
-          edge-tts --voice en-US-GuyNeural --rate=+28% --pitch=+8Hz --text "$SCRIPT" --write-media assets/blender/mike_voice_raw.mp3
-          ffmpeg -y -i assets/blender/mike_voice_raw.mp3 -af "asetrate=24000*1.12,aresample=24000,atempo=0.90" assets/blender/mike_voice_fast.wav
+          # Cartoon-clear: faster + slightly higher, still understandable
+          edge-tts --voice en-US-GuyNeural --rate=+35% --pitch=+12Hz --text "$SCRIPT" --write-media assets/blender/mike_voice_raw.mp3
+          ffmpeg -y -i assets/blender/mike_voice_raw.mp3 -af "asetrate=24000*1.15,aresample=24000,atempo=0.92" assets/blender/mike_voice_fast.wav
           DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 assets/blender/mike_voice_fast.wav)
           ffmpeg -y -f lavfi -i "anoisesrc=color=brown:amplitude=0.015:duration=${DUR}" -f lavfi -i "sine=frequency=180:sample_rate=24000:duration=${DUR}" -filter_complex "[1:a]volume=0.008[s];[0:a][s]amix=inputs=2:duration=first,volume=0.35" assets/blender/ambience.wav
           ffmpeg -y -i assets/blender/mike_voice_fast.wav -i assets/blender/ambience.wav -filter_complex "[1:a]volume=0.18[a];[0:a][a]amix=inputs=2:duration=first:dropout_transition=0" assets/blender/mike_voice.wav
@@ -183,15 +165,13 @@ jobs:
           LINE=$(python3 -c "import json; e=json.load(open('topic.json')).get('extract',''); print((e.split('.')[0]+'.')[:80])")
           export MIKE_ENV=classroom
           xvfb-run -a env PYTHONPATH="$PYTHONPATH" MIKE_ENV=classroom blender -b -noaudio -P scripts/mike_teach_topic.py -- \
-            --glb "$GLB" \
-            --out assets/blender/mike_classroom_raw.mp4 \
+            --glb "$GLB" --out assets/blender/mike_classroom_raw.mp4 \
             --voice assets/blender/mike_voice.wav \
             --width 720 --height 1280 --fps 24 --seconds 40 \
-            --topic "$TOPIC" \
-            --line "$LINE"
+            --topic "$TOPIC" --line "$LINE"
           ls -lh assets/blender/mike_classroom_raw.mp4
 
-      - name: overlay-director-stamps
+      - name: overlay-director-stamps-captions
         if: ${{ github.event.inputs.env_mode != 'studio' }}
         run: |
           python3 << 'PY'
@@ -206,9 +186,26 @@ jobs:
               plan = json.loads(Path("data/director.json").read_text())
           stamp = (plan.get("stamp") or "EXAM TIP")[:24]
           overlays = plan.get("overlays") or []
+          captions = plan.get("captions") or []
+          safe = plan.get("caption_safe") or {}
+          y_frac = float(safe.get("y_default") or 0.42)
 
           def build_vf():
               parts = []
+              # captions first — center mid safe band (not bottom UI / not profile)
+              for cap in captions[:6]:
+                  text = esc(cap.get("text") or "")
+                  if not text:
+                      continue
+                  start = float(cap.get("t") or 0)
+                  dur = float(cap.get("dur") or 2.2)
+                  enable = f"between(t\\,{start:.2f}\\,{start+dur:.2f})"
+                  # y = h * y_frac — safe mid
+                  parts.append(
+                      f"drawtext=text='{text}':fontcolor=white:fontsize=42:"
+                      f"x=(w-text_w)/2:y=h*{y_frac:.2f}:box=1:boxcolor=black@0.72:boxborderw=14:"
+                      f"enable='{enable}'"
+                  )
               for ov in overlays:
                   text = esc(ov.get("text") or "")
                   if not text:
@@ -219,7 +216,7 @@ jobs:
                   if ov.get("type") == "think":
                       parts.append(
                           f"drawtext=text='{text}':fontcolor=white:fontsize=20:"
-                          f"x=(w-text_w)/2:y=h*0.22:box=1:boxcolor=0x2a2a40@0.78:boxborderw=12:"
+                          f"x=(w-text_w)/2:y=h*0.20:box=1:boxcolor=0x2a2a40@0.78:boxborderw=12:"
                           f"enable='{enable}'"
                       )
                   elif ov.get("type") == "stamp":
@@ -237,7 +234,7 @@ jobs:
               return ",".join(parts) if parts else "null"
 
           vf = build_vf()
-          print("VF", vf[:180])
+          print("VF", vf[:220])
           src = "assets/blender/mike_classroom_raw.mp4"
           dst = "assets/blender/mike_classroom.mp4"
           if not Path(src).exists():
@@ -266,20 +263,10 @@ jobs:
           LINE=$(python3 -c "import json; e=json.load(open('topic.json')).get('extract',''); print((e.split('.')[0]+'.')[:80])")
           export MIKE_ENV=studio
           xvfb-run -a env PYTHONPATH="$PYTHONPATH" MIKE_ENV=studio blender -b -noaudio -P scripts/mike_teach_topic.py -- \
-            --glb "$GLB" \
-            --out assets/blender/mike_studio.mp4 \
+            --glb "$GLB" --out assets/blender/mike_studio.mp4 \
             --voice assets/blender/mike_voice.wav \
             --width 720 --height 1280 --fps 24 --seconds 40 \
-            --topic "$TOPIC" \
-            --line "$LINE"
-          if [ -f assets/blender/mike_studio.mp4 ] && [ -f data/director.json ]; then
-            STAMP=$(python3 -c "import json; print(json.load(open('data/director.json')).get('stamp','EXAM TIP')[:24])")
-            THINK=$(python3 -c "import json; print(json.load(open('data/director.json')).get('think','')[:56])")
-            ffmpeg -y -i assets/blender/mike_studio.mp4 \
-              -vf "drawtext=text='${THINK}':fontcolor=white:fontsize=20:x=(w-text_w)/2:y=h*0.22:box=1:boxcolor=0x2a2a40@0.78:boxborderw=12:enable='between(t\,1.0\,3.2)',drawtext=text='${STAMP}':fontcolor=yellow:fontsize=40:x=(w-text_w)/2:y=h*0.55:box=1:boxcolor=black@0.65:boxborderw=14:enable='between(t\,15.5\,19.0)'" \
-              -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a copy -movflags +faststart assets/blender/mike_studio_ov.mp4 \
-              && mv assets/blender/mike_studio_ov.mp4 assets/blender/mike_studio.mp4 || true
-          fi
+            --topic "$TOPIC" --line "$LINE"
           ls -lh assets/blender/mike_studio.mp4 2>/dev/null || true
 
       - name: commit-output
@@ -292,7 +279,7 @@ jobs:
           cp -f assets/blender/mike_classroom.mp4 assets/blender/mike_3d_production.mp4 2>/dev/null || true
           git add assets/blender/mike_teach_topic.mp4 assets/blender/mike_3d_production.mp4 || true
           if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike 3D production: Walk+Tripo+Agree, board, director stamps"
+            git commit -m "Mike 3D production: director v2 anims/cams/sfx/captions"
             git push || echo "PUSH_FAIL_ok_pack_still_runs"
           fi
 
