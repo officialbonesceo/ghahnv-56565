@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mike teach: Tripo light, multi-cam with hook zoom, lip-sync from TTS WAV, Mixamo body only."""
+"""Mike teach production: director body, lip-sync, multi-cam, Workbench flat."""
 from __future__ import annotations
 import math, struct, subprocess, sys, tempfile, wave
 from pathlib import Path
@@ -181,7 +181,7 @@ def ensure_mouth_shape_key(body, arm=None):
     return kb
 
 def sequence_body(arm, fps, total):
-    """Production teaching body only: Walk + Tripo teach + Agree. No Alert."""
+    """Production body from director.json animations (walk|tripo_teach|agree only)."""
     if arm is None:
         return
     if not arm.animation_data:
@@ -189,13 +189,24 @@ def sequence_body(arm, fps, total):
     by_name = {a.name: a for a in bpy.data.actions}
     walk = by_name.get("Casual_Walk") or by_name.get("Walking")
     agree = by_name.get("Agree_Gesture")
-    # Alert intentionally unused — absurd for teaching
     tripo = None
     for a in bpy.data.actions:
         if a.name.startswith("_"):
             tripo = a
             break
-    explain = agree or tripo or walk
+    anim_map = {
+        "walk": walk or agree or tripo,
+        "tripo_teach": tripo or agree or walk,
+        "agree": agree or tripo or walk,
+    }
+    plan = []
+    try:
+        import json as _json
+        dp = Path("data/director.json")
+        if dp.exists():
+            plan = (_json.loads(dp.read_text()).get("animations") or [])
+    except Exception as e:
+        print("DIR_ANIM_LOAD", e)
     while arm.animation_data.nla_tracks:
         arm.animation_data.nla_tracks.remove(arm.animation_data.nla_tracks[0])
     arm.animation_data.action = None
@@ -216,17 +227,34 @@ def sequence_body(arm, fps, total):
             strip.extrapolation = "HOLD"
         except Exception:
             pass
-        print("BODY", name, action.name, start, end)
+        print("BODY", name, action.name if action else None, start, end)
 
+    if plan:
+        for item in plan:
+            key = (item.get("anim") or "agree").lower()
+            if key not in anim_map:
+                key = "agree"
+            t0 = float(item.get("t") or 0)
+            t1 = float(item.get("t_end") or (t0 + 4))
+            f0 = max(1, int(t0 * fps))
+            f1 = min(total, max(f0 + 1, int(t1 * fps)))
+            add_strip(anim_map[key], f0, f1, key)
+        last = (plan[-1].get("anim") or "agree").lower()
+        if last not in anim_map:
+            last = "agree"
+        f_last = max(1, int(float(plan[-1].get("t_end") or 18) * fps))
+        if f_last < total:
+            add_strip(anim_map[last], f_last, total, last + "_hold")
+        return
     f1 = max(1, int(fps * 0.6))
     f2 = int(fps * 4.0)
     f3 = int(fps * 10.0)
     f4 = int(fps * 18.0)
-    add_strip(walk or explain, 1, f1, "walk")
-    add_strip(tripo or agree or explain, f1 + 1, f2, "tripo_teach")
-    add_strip(agree or explain, f2 + 1, f3, "agree")
-    add_strip(tripo or agree or explain, f3 + 1, f4, "tripo2")
-    add_strip(agree or tripo or explain, f4 + 1, total, "agree_hold")
+    add_strip(anim_map["walk"], 1, f1, "walk")
+    add_strip(anim_map["tripo_teach"], f1 + 1, f2, "tripo_teach")
+    add_strip(anim_map["agree"], f2 + 1, f3, "agree")
+    add_strip(anim_map["tripo_teach"], f3 + 1, f4, "tripo2")
+    add_strip(anim_map["agree"], f4 + 1, total, "agree_hold")
 
 def wav_rms_envelope(path, fps, total_frames):
     env = [0.0] * (total_frames + 1)
@@ -343,7 +371,7 @@ def animate_camera(arm, body, fps, total):
             cam.data.keyframe_insert(data_path="lens", frame=fr)
         except Exception:
             pass
-    print("CAMERA hook+board-priority ok")
+    print("CAMERA ok")
     return cam
 
 def setup_workbench(scene):
@@ -393,11 +421,10 @@ def mux_video(frame_dir, out, fps, topic, line, voice):
     ])
     def esc(s):
         return str(s).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "%%")
+    # Title only at top — captions handled in overlay step (safe mid zone)
     vf = (
         f"drawtext=text='{esc(topic)}':fontcolor=white:fontsize=32:x=(w-text_w)/2:y=h*0.08:"
-        f"box=1:boxcolor=black@0.45:boxborderw=10,"
-        f"drawtext=text='{esc(line)}':fontcolor=white:fontsize=22:x=(w-text_w)/2:y=h*0.42:"
-        f"box=1:boxcolor=black@0.40:boxborderw=8"
+        f"box=1:boxcolor=black@0.45:boxborderw=10"
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     if out.exists():
