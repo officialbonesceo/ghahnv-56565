@@ -1,6 +1,9 @@
-# Dual environments: classroom (green board) + tripo studio (dark soft void)
+# Mike's classroom — layout matches 9:16 teaching scene research
+# Layers: wall (top) → board on wall → floor (bottom ~28%) → character on floor line
+# Palette: cream #FFF6E5, chalk #2E7D32, wood #8A5A2B, floor #D9A45B
 import math
 import bpy
+
 
 def _solid_tex(name, rgb):
     img = bpy.data.images.get(name)
@@ -13,6 +16,7 @@ def _solid_tex(name, rgb):
     except Exception:
         pass
     return img
+
 
 def classroom_mat(name, rgb, roughness=0.9):
     m = bpy.data.materials.new(name=name)
@@ -38,58 +42,72 @@ def classroom_mat(name, rgb, roughness=0.9):
         m.diffuse_color = (*rgb, 1.0)
     return m
 
-def build_classroom(board_text_lines=None):
-    if board_text_lines is None:
-        board_text_lines = ["What is a Variable?", "score = 0", "name -> value"]
 
-    bpy.ops.mesh.primitive_plane_add(size=28, location=(0, 0.8, 0))
+def build_classroom(board_text_lines=None):
+    """Mike's class: board ON the wall, floor for feet, side desks clear of teacher."""
+    if board_text_lines is None:
+        board_text_lines = ["Mike's Class", "Key idea", "Remember for exam"]
+
+    bpy.ops.mesh.primitive_plane_add(size=28, location=(0, 0.6, 0))
     floor = bpy.context.active_object
     floor.name = "Floor"
-    floor.data.materials.append(classroom_mat("FloorWood", (0.76, 0.52, 0.28), 0.75))
+    floor.data.materials.append(classroom_mat("FloorWood", (0.85, 0.64, 0.36), 0.78))
 
-    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 4.5, 1.8))
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 4.5, 1.85))
     wall = bpy.context.active_object
     wall.name = "BackWall"
-    wall.scale = (8.0, 1.0, 3.8)
+    wall.scale = (9.0, 1.0, 4.0)
     wall.rotation_euler = (math.radians(90), 0, 0)
-    wall.data.materials.append(classroom_mat("WallYellow", (0.90, 0.74, 0.40), 0.92))
+    wall.data.materials.append(classroom_mat("WallCream", (0.98, 0.93, 0.82), 0.94))
 
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 4.45, 0.50))
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 4.42, 0.42))
     wain = bpy.context.active_object
     wain.name = "Wainscot"
-    wain.scale = (7.5, 0.09, 0.50)
-    wain.data.materials.append(classroom_mat("WainWood", (0.65, 0.40, 0.15), 0.7))
+    wain.scale = (8.5, 0.08, 0.42)
+    wain.data.materials.append(classroom_mat("WainWood", (0.54, 0.35, 0.17), 0.7))
 
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 4.35, 2.15))
+    for name, x in (("WindowL", -3.2), ("WindowR", 3.2)):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(x, 4.40, 2.55))
+        win = bpy.context.active_object
+        win.name = name
+        win.scale = (0.95, 0.06, 1.15)
+        win.data.materials.append(classroom_mat(name + "Glass", (0.75, 0.91, 1.0), 0.3))
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(x, 4.44, 2.55))
+        fr = bpy.context.active_object
+        fr.name = name + "Frame"
+        fr.scale = (1.05, 0.04, 1.25)
+        fr.data.materials.append(classroom_mat(name + "Frm", (0.54, 0.35, 0.17), 0.55))
+
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 4.32, 2.55))
     frame = bpy.context.active_object
     frame.name = "BoardFrame"
-    frame.scale = (3.25, 0.08, 1.45)
-    frame.data.materials.append(classroom_mat("FrameWood", (0.72, 0.48, 0.24), 0.55))
+    frame.scale = (3.55, 0.07, 1.55)
+    frame.data.materials.append(classroom_mat("FrameWood", (0.54, 0.35, 0.17), 0.55))
 
-    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 4.28, 2.20))
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 4.25, 2.58))
     board = bpy.context.active_object
     board.name = "ChalkBoard"
-    board.scale = (3.05, 1.0, 1.30)
+    board.scale = (3.35, 1.0, 1.40)
     board.rotation_euler = (math.radians(90), 0, 0)
-    board.data.materials.append(classroom_mat("ChalkGreen", (0.16, 0.45, 0.32), 0.95))
+    board.data.materials.append(classroom_mat("ChalkGreen", (0.18, 0.49, 0.20), 0.95))
     board["writable"] = True
 
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 4.25, 0.82))
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 4.22, 1.12))
     ledge = bpy.context.active_object
     ledge.name = "BoardLedge"
-    ledge.scale = (3.15, 0.12, 0.045)
-    ledge.data.materials.append(classroom_mat("LedgeWood", (0.75, 0.52, 0.26), 0.5))
+    ledge.scale = (3.45, 0.11, 0.04)
+    ledge.data.materials.append(classroom_mat("LedgeWood", (0.60, 0.40, 0.20), 0.5))
 
-    chalk_mat = classroom_mat("ChalkInk", (0.97, 0.97, 0.94), 0.3)
+    chalk_mat = classroom_mat("ChalkInk", (0.98, 0.98, 0.96), 0.25)
     for i, line in enumerate(board_text_lines[:4]):
-        z = 2.72 - i * 0.32
-        x = -1.35
-        bpy.ops.object.text_add(location=(x, 4.26, z))
+        z = 3.15 - i * 0.34
+        x = -1.45
+        bpy.ops.object.text_add(location=(x, 4.24, z))
         txt = bpy.context.active_object
         txt.name = "BoardText_%d" % i
-        txt.data.body = line
-        txt.data.size = 0.22 if i == 0 else 0.16
-        txt.data.extrude = 0.004
+        txt.data.body = str(line)[:48]
+        txt.data.size = 0.26 if i == 0 else 0.15
+        txt.data.extrude = 0.005
         txt.rotation_euler = (math.radians(90), 0, 0)
         try:
             txt.data.align_x = "LEFT"
@@ -104,12 +122,22 @@ def build_classroom(board_text_lines=None):
         except Exception:
             pass
 
-    bpy.ops.object.light_add(type="AREA", location=(2.5, -1.2, 3.5))
-    bpy.context.active_object.data.energy = 380
-    bpy.context.active_object.data.size = 5.0
-    bpy.ops.object.light_add(type="AREA", location=(-2.0, -1.0, 3.0))
-    bpy.context.active_object.data.energy = 200
-    bpy.context.active_object.data.size = 4.0
+    for name, x in (("DeskL", -2.4), ("DeskR", 2.4)):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(x, 1.8, 0.35))
+        desk = bpy.context.active_object
+        desk.name = name
+        desk.scale = (0.85, 0.55, 0.35)
+        desk.data.materials.append(classroom_mat(name + "Wood", (0.79, 0.56, 0.29), 0.65))
+
+    bpy.ops.object.light_add(type="AREA", location=(2.2, -1.5, 3.6))
+    bpy.context.active_object.data.energy = 320
+    bpy.context.active_object.data.size = 5.5
+    bpy.ops.object.light_add(type="AREA", location=(-2.0, -1.2, 3.2))
+    bpy.context.active_object.data.energy = 180
+    bpy.context.active_object.data.size = 4.5
+    bpy.ops.object.light_add(type="AREA", location=(0.0, 2.0, 3.8))
+    bpy.context.active_object.data.energy = 120
+    bpy.context.active_object.data.size = 6.0
 
     world = bpy.data.worlds.new("ClassroomWorld")
     bpy.context.scene.world = world
@@ -117,13 +145,13 @@ def build_classroom(board_text_lines=None):
         world.use_nodes = False
     except Exception:
         pass
-    world.color = (0.48, 0.42, 0.32)
-    print("CLASSROOM env ok")
+    world.color = (0.55, 0.50, 0.42)
+    print("CLASSROOM Mike class env ok")
     return board
 
 
 def build_studio(board_text_lines=None):
-    """Tripo-style dark soft studio."""
+    """Tripo-style dark soft studio (secondary env)."""
     bpy.ops.mesh.primitive_plane_add(size=40, location=(0, 1.0, 0))
     fl = bpy.context.active_object
     fl.name = "StudioFloor"
