@@ -43,7 +43,7 @@ jobs:
           python3 scripts/mike_director.py
           cat topic.json
           head -c 400 script.txt; echo
-          python3 -c "import json;d=json.load(open('data/director.json'));print('ANIMS',[a['anim'] for a in d.get('animations',[])]);print('SFX',len(d.get('sfx',[])));print('CAP_Y',d.get('caption_safe',{}).get('y_default'))"
+          python3 -c "import json;d=json.load(open('data/director.json'));print('ANIMS',[a['anim'] for a in d.get('animations',[])]);print('CAP',d.get('caption_safe',{}).get('y_default'),d.get('caption_safe',{}).get('box'));print('VOICE',d.get('voice',{}))"
 
       - name: inject-classroom
         run: |
@@ -78,12 +78,24 @@ jobs:
               t = t.replace("    setup_tripo_lights()", "    print('ENV_LIGHTS')")
           t = t.replace('shading.light = "STUDIO"', 'shading.light = "FLAT"')
           t = t.replace("kb = ensure_mouth_shape_key(body)", "kb = ensure_mouth_shape_key(body, arm)")
-          # Soft board cam — shoulders + board, not head-only crop
           old_cam = "(int(f * 5.5), Vector((0.35, -1.15, 2.05)), board_aim, 40),\n        (int(f * 9.0), Vector((0.55, -1.35, 2.10)), board_aim + Vector((0.1, 0, 0)), 38),"
           new_cam = "(int(f * 5.5), Vector((0.25, -2.4, mid.z + 0.35)), Vector((0.0, 2.2, 2.3)), 38),\n        (int(f * 9.0), Vector((0.35, -2.6, mid.z + 0.30)), Vector((0.0, 2.3, 2.25)), 40),"
           if old_cam in t:
               t = t.replace(old_cam, new_cam)
               print("BOARD_CAM_SOFT")
+          # Darker / stronger mouth open-close
+          t = t.replace("lower_down = h * 0.018", "lower_down = h * 0.045")
+          t = t.replace("upper_up = h * 0.005", "upper_up = h * 0.012")
+          t = t.replace("fwd = h * 0.006", "fwd = h * 0.018\n    inward = h * 0.022")
+          if "inward * lip" not in t and "kb.data[i].co.y -= fwd * lip * 0.5" in t:
+              t = t.replace(
+                  "kb.data[i].co.y -= fwd * lip * 0.5",
+                  "kb.data[i].co.y -= fwd * lip\n            kb.data[i].co.y -= inward * lip * 0.8",
+              )
+          t = t.replace(
+              "if v < 0.12:\n            v = 0.0\n        else:\n            v = min(0.85, (v - 0.08) / 0.55) ** 0.8",
+              "if v < 0.08:\n            v = 0.0\n        else:\n            v = min(1.0, (v - 0.05) / 0.42) ** 0.65",
+          )
           teach.write_text(t)
           print("INJECT_OK", teach.stat().st_size)
           PY
@@ -100,8 +112,8 @@ jobs:
         run: |
           mkdir -p assets/blender
           SCRIPT=$(cat script.txt)
-          edge-tts --voice en-US-GuyNeural --rate=+35% --pitch=+12Hz --text "$SCRIPT" --write-media assets/blender/mike_voice_raw.mp3
-          ffmpeg -y -i assets/blender/mike_voice_raw.mp3 -af "asetrate=24000*1.15,aresample=24000,atempo=0.92" assets/blender/mike_voice_fast.wav
+          edge-tts --voice en-US-GuyNeural --rate=+18% --pitch=+4Hz --text "$SCRIPT" --write-media assets/blender/mike_voice_raw.mp3
+          ffmpeg -y -i assets/blender/mike_voice_raw.mp3 -af "asetrate=24000*1.06,aresample=24000,atempo=0.97" assets/blender/mike_voice_fast.wav
           DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 assets/blender/mike_voice_fast.wav)
           ffmpeg -y -f lavfi -i "anoisesrc=color=brown:amplitude=0.012:duration=${DUR}" -f lavfi -i "sine=frequency=180:sample_rate=24000:duration=${DUR}" -filter_complex "[1:a]volume=0.006[s];[0:a][s]amix=inputs=2:duration=first,volume=0.3" assets/blender/ambience.wav
           ffmpeg -y -i assets/blender/mike_voice_fast.wav -i assets/blender/ambience.wav -filter_complex "[1:a]volume=0.15[a];[0:a][a]amix=inputs=2:duration=first:dropout_transition=0" assets/blender/mike_voice.wav
@@ -133,23 +145,24 @@ jobs:
               return str(s).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "%%")
           plan = json.loads(Path("data/director.json").read_text()) if Path("data/director.json").exists() else {}
           stamp = (plan.get("stamp") or "EXAM TIP")[:24]
-          y = float((plan.get("caption_safe") or {}).get("y_default") or 0.84)
+          y = float((plan.get("caption_safe") or {}).get("y_default") or 0.72)
           parts = []
+          # Stroke bold captions — no card/box; above profile tab (~y 0.72)
           for cap in (plan.get("captions") or [])[:6]:
               text = esc(cap.get("text") or "")
               if not text: continue
-              start = float(cap.get("t") or 0); dur = float(cap.get("dur") or 2.2)
-              parts.append(f"drawtext=text='{text}':fontcolor=white:fontsize=42:x=(w-text_w)/2:y=h*{y:.2f}:box=1:boxcolor=black@0.78:boxborderw=14:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
+              start = float(cap.get("t") or 0); dur = float(cap.get("dur") or 2.0)
+              parts.append(f"drawtext=text='{text}':fontcolor=white:fontsize=40:font='DejaVu Sans':x=(w-text_w)/2:y=h*{y:.2f}:borderw=4:bordercolor=black@0.9:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
           for ov in plan.get("overlays") or []:
               text = esc(ov.get("text") or "")
               if not text: continue
               start = float(ov.get("t") or 0); dur = float(ov.get("dur") or 2)
               if ov.get("type") == "think":
-                  parts.append(f"drawtext=text='{text}':fontcolor=white:fontsize=20:x=(w-text_w)/2:y=h*0.18:box=1:boxcolor=0x2a2a40@0.78:boxborderw=12:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
+                  parts.append(f"drawtext=text='{text}':fontcolor=white:fontsize=20:x=(w-text_w)/2:y=h*0.16:borderw=3:bordercolor=black@0.85:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
               elif ov.get("type") == "stamp":
-                  parts.append(f"drawtext=text='{text}':fontcolor=yellow:fontsize=40:x=(w-text_w)/2:y=h*0.55:box=1:boxcolor=black@0.65:boxborderw=14:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
+                  parts.append(f"drawtext=text='{text}':fontcolor=yellow:fontsize=38:x=(w-text_w)/2:y=h*0.52:borderw=4:bordercolor=black@0.9:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
           if not any(o.get("type")=="stamp" for o in (plan.get("overlays") or [])):
-              parts.append(f"drawtext=text='{esc(stamp)}':fontcolor=yellow:fontsize=40:x=(w-text_w)/2:y=h*0.55:box=1:boxcolor=black@0.65:boxborderw=14:enable='between(t\\,15.5\\,19.0)'")
+              parts.append(f"drawtext=text='{esc(stamp)}':fontcolor=yellow:fontsize=38:x=(w-text_w)/2:y=h*0.52:borderw=4:bordercolor=black@0.9:enable='between(t\\,13.0\\,16.0)'")
           vf = ",".join(parts) if parts else "null"
           src, dst = "assets/blender/mike_classroom_raw.mp4", "assets/blender/mike_classroom.mp4"
           if Path(src).exists():
