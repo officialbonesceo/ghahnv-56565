@@ -1,13 +1,13 @@
 {
   "version": 2,
-  "title": "Deductive-nomological model",
+  "title": "Technology transfer in computer science",
   "hook": "notice",
   "stamp": "REMEMBER",
-  "think": "The deductive-nomological model of scientific explanatio",
+  "think": "Technology transfer in computer science refers to the\u2026",
   "board_lines": [
-    "Deductive-nomological model",
-    "The deductive-nomological model of scientific ex",
-    "The DN model poses scientific explanation as a d"
+    "Technology transfer in computer science",
+    "Technology transfer in computer science refers t",
+    "These technologies may be abstract, such as algo"
   ],
   "animations": [
     {
@@ -105,8 +105,8 @@
     },
     {
       "t": 12.0,
-      "mode": "side",
-      "note": "side energy angle",
+      "mode": "push_in",
+      "note": "slow push into character",
       "sfx": "whoosh"
     },
     {
@@ -195,7 +195,7 @@
       "t": 1.0,
       "dur": 2.2,
       "type": "think",
-      "text": "The deductive-nomological model of scientific explanatio"
+      "text": "Technology transfer in computer science refers to the\u2026"
     },
     {
       "t": 15.5,
@@ -215,49 +215,49 @@
     {
       "t": 3.4,
       "dur": 2.4,
-      "text": "The deductive-nomological mod\u2026",
+      "text": "Technology transfer in comput\u2026",
       "y": 0.42,
       "style": "capsule"
     },
     {
       "t": 6.0,
       "dur": 2.4,
-      "text": "also known as Hempel's model,\u2026",
+      "text": "to the transfer of technology\u2026",
       "y": 0.42,
       "style": "capsule"
     },
     {
       "t": 8.6,
       "dur": 2.4,
-      "text": "Hempel\u2013Oppenheim model, the P\u2026",
+      "text": "in computer science or applie\u2026",
       "y": 0.42,
       "style": "capsule"
     },
     {
       "t": 11.2,
       "dur": 2.4,
-      "text": "the covering law model, is a",
+      "text": "research, from universities a\u2026",
       "y": 0.42,
       "style": "capsule"
     },
     {
       "t": 13.8,
       "dur": 2.4,
-      "text": "formal view of scientifically\u2026",
+      "text": "the private sector",
       "y": 0.42,
       "style": "capsule"
     },
     {
       "t": 16.4,
       "dur": 2.4,
-      "text": "asking, \"Why",
+      "text": "Technology transfer in comput\u2026",
       "y": 0.42,
       "style": "capsule"
     },
     {
       "t": 19.0,
       "dur": 2.4,
-      "text": "The deductive-nomological mod\u2026",
+      "text": "to the transfer of technology\u2026",
       "y": 0.42,
       "style": "capsule"
     }
@@ -351,5 +351,5 @@
     "pitch": "+12Hz",
     "note": "faster cartoon but still human-understandable"
   },
-  "script_preview": "Ever notice this? The deductive-nomological model of scientific explanation, also known as Hempel's model, the Hempel\u2013Oppenheim model, the Popper\u2013Hempel model, or the covering law model, is a formal v"
+  "script_preview": "Ever notice this? Technology transfer in computer science refers to the transfer of technology developed in computer science or applied computing research, from universities and governments to the pri"
 }
