@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""Mike content director v2 — non-templated production choices.
-
-Writes data/director.json for 3D + overlay + future 2D wire-up.
-
-ANIM (production only — no Alert):
-  walk | tripo_teach | agree
-
-CAM modes:
-  full | face_slam | medium | board | side | face_soft | push_in | pull_back
-
-SFX tags (Lane-style, Mike-appropriate):
-  whoosh | slam | soft_pop | none
-
-CAPTION: bottom track (Mike class HTML) — never over face/body.
-"""
+"""Mike content director v2 — production choices."""
 from __future__ import annotations
 
 import hashlib
@@ -34,33 +20,30 @@ CAM_LIBRARY = {
     "pull_back": {"note": "pull to show board + body", "sfx": "whoosh"},
 }
 
+# Above YT/FB profile strip, below Mike face — stroke text, NO card/box
 CAPTION_SAFE = {
-    "style": "capsule",
+    "style": "stroke_bold",
     "font_weight": "bold",
     "max_words": 6,
     "max_chars": 32,
-    "fontsize_ratio": 0.038,
-    "box": True,
-    "box_opacity": 0.78,
+    "fontsize_ratio": 0.036,
+    "box": False,
+    "box_opacity": 0.0,
     "x_align": "center",
-    "y_min": 0.78,
-    "y_max": 0.88,
-    "y_default": 0.84,
+    "y_min": 0.68,
+    "y_max": 0.76,
+    "y_default": 0.72,
     "avoid": {
         "top_left_profile": {"x": [0.0, 0.28], "y": [0.0, 0.14]},
         "top_right_menu": {"x": [0.78, 1.0], "y": [0.0, 0.12]},
         "right_actions": {"x": [0.82, 1.0], "y": [0.35, 0.78]},
-        "bottom_desc": {"x": [0.0, 1.0], "y": [0.90, 1.0]},
+        "bottom_profile_tab": {"x": [0.0, 1.0], "y": [0.88, 1.0]},
     },
 }
 
 PROP_SOURCES = {
     "primary": "https://lucide.dev",
-    "also": [
-        "https://tabler.io/icons",
-        "https://fonts.google.com/icons",
-        "https://css.gg",
-    ],
+    "also": ["https://tabler.io/icons", "https://fonts.google.com/icons", "https://css.gg"],
     "avoid_free_tier_credit": ["flaticon", "icons8 free", "noun project free"],
 }
 
@@ -131,18 +114,20 @@ def _board_lines(title: str, extract: str) -> list[str]:
 
 
 def _pick_anims(title: str, extract: str, hook: str) -> list[dict]:
+    """Faster-paced teaching body sequence."""
     seed = title + "|" + extract[:80]
     seq = ["walk"]
     mid_a = _stable_pick(seed + "m1", ["tripo_teach", "agree"])
     mid_b = "agree" if mid_a == "tripo_teach" else "tripo_teach"
     if hook in ("exam", "myth"):
-        seq += [mid_b, "agree", mid_a, "agree"]
+        seq += [mid_b, "agree", mid_a, "agree", "tripo_teach"]
     else:
-        seq += [mid_a, "agree", mid_b, "agree"]
-    slots = [0.0, 0.6, 4.0, 10.0, 18.0]
+        seq += [mid_a, "agree", mid_b, "agree", "tripo_teach"]
+    # tighter slots = snappier teaching pace
+    slots = [0.0, 0.35, 2.2, 5.5, 10.0, 16.0]
     out = []
     for i, name in enumerate(seq):
-        t0 = slots[i] if i < len(slots) else 18.0 + i
+        t0 = slots[i] if i < len(slots) else 16.0 + i * 2
         t1 = slots[i + 1] if i + 1 < len(slots) else 40.0
         out.append({"t": t0, "t_end": t1, "anim": name, "pool": list(ANIM_POOL)})
     return out
@@ -154,15 +139,15 @@ def _pick_camera(hook: str, title: str) -> list[dict]:
     end_mode = _stable_pick(seed + "c2", ["medium", "face_soft", "pull_back"])
     return [
         {"t": 0.0, "mode": "full", **CAM_LIBRARY["full"]},
-        {"t": 0.7, "mode": "face_slam", **CAM_LIBRARY["face_slam"]},
-        {"t": 2.2, "mode": "pull_back", **CAM_LIBRARY["pull_back"]},
-        {"t": 3.8, "mode": "medium", **CAM_LIBRARY["medium"]},
-        {"t": 5.5, "mode": "board", **CAM_LIBRARY["board"]},
-        {"t": 9.5, "mode": "board", **CAM_LIBRARY["board"]},
-        {"t": 12.0, "mode": side_or_push, **CAM_LIBRARY[side_or_push]},
-        {"t": 16.0, "mode": "face_soft", **CAM_LIBRARY["face_soft"]},
-        {"t": 20.0, "mode": end_mode, **CAM_LIBRARY[end_mode]},
-        {"t": 26.0, "mode": "medium", **CAM_LIBRARY["medium"]},
+        {"t": 0.5, "mode": "face_slam", **CAM_LIBRARY["face_slam"]},
+        {"t": 1.6, "mode": "pull_back", **CAM_LIBRARY["pull_back"]},
+        {"t": 2.8, "mode": "medium", **CAM_LIBRARY["medium"]},
+        {"t": 4.5, "mode": "board", **CAM_LIBRARY["board"]},
+        {"t": 7.5, "mode": "board", **CAM_LIBRARY["board"]},
+        {"t": 10.0, "mode": side_or_push, **CAM_LIBRARY[side_or_push]},
+        {"t": 13.5, "mode": "face_soft", **CAM_LIBRARY["face_soft"]},
+        {"t": 17.0, "mode": end_mode, **CAM_LIBRARY[end_mode]},
+        {"t": 22.0, "mode": "medium", **CAM_LIBRARY["medium"]},
     ]
 
 
@@ -191,7 +176,7 @@ def _caption_chunks(script: str, title: str) -> list[dict]:
     text = (script or title or "").strip()
     parts = re.split(r"[.!?]+\s*", text)
     chunks = []
-    t = 0.8
+    t = 0.6
     for p in parts:
         p = re.sub(r"\s+", " ", p).strip()
         if len(p) < 4:
@@ -203,18 +188,18 @@ def _caption_chunks(script: str, title: str) -> list[dict]:
                 bit = bit[:29] + "…"
             chunks.append({
                 "t": round(t, 2),
-                "dur": 2.4,
+                "dur": 2.0,
                 "text": bit,
                 "y": CAPTION_SAFE["y_default"],
                 "style": CAPTION_SAFE["style"],
             })
-            t += 2.6
+            t += 2.1
             if len(chunks) >= 8:
                 return chunks
     if not chunks:
         chunks.append({
-            "t": 1.0, "dur": 3.0, "text": (title or "Lesson")[:32],
-            "y": CAPTION_SAFE["y_default"], "style": "capsule",
+            "t": 0.8, "dur": 2.5, "text": (title or "Lesson")[:32],
+            "y": CAPTION_SAFE["y_default"], "style": "stroke_bold",
         })
     return chunks
 
@@ -246,15 +231,15 @@ def build_director(topic: dict, script: str = "") -> dict:
     anims = _pick_anims(title, extract, hook)
     camera = _pick_camera(hook, title)
     overlays = [
-        {"t": 1.0, "dur": 2.2, "type": "think", "text": think},
-        {"t": 15.5, "dur": 3.5, "type": "stamp", "text": stamp},
+        {"t": 0.8, "dur": 1.8, "type": "think", "text": think},
+        {"t": 13.0, "dur": 3.0, "type": "stamp", "text": stamp},
     ]
     captions = _caption_chunks(script or extract, title)
     sfx = _sfx_events(camera, overlays)
     props = _pick_props(title, extract)
 
     return {
-        "version": 2,
+        "version": 3,
         "title": title,
         "hook": hook,
         "stamp": stamp,
@@ -272,9 +257,9 @@ def build_director(topic: dict, script: str = "") -> dict:
         "voice": {
             "style": "cartoon_clear",
             "edge_voice": "en-US-GuyNeural",
-            "rate": "+35%",
-            "pitch": "+12Hz",
-            "note": "faster cartoon but still human-understandable",
+            "rate": "+18%",
+            "pitch": "+4Hz",
+            "note": "clear, slightly upbeat, not rushed",
         },
         "script_preview": (script or "")[:200],
     }
@@ -294,12 +279,10 @@ def main():
     bl = Path("assets/blender/board_lines.txt")
     bl.parent.mkdir(parents=True, exist_ok=True)
     bl.write_text("\n".join(plan["board_lines"]) + "\n")
-    print("DIRECTOR_V2", plan["hook"], plan["stamp"])
+    print("DIRECTOR_V3", plan["hook"], plan["stamp"])
     print("ANIMS", [a["anim"] for a in plan["animations"]])
-    print("CAM", [c["mode"] for c in plan["camera"]])
-    print("SFX", len(plan["sfx"]), "events")
-    print("CAPS", len(plan["captions"]), "safe_y", plan["caption_safe"]["y_default"])
-    print("PROPS", plan["props"])
+    print("CAP_Y", plan["caption_safe"]["y_default"], "box", plan["caption_safe"]["box"])
+    print("VOICE", plan["voice"]["rate"], plan["voice"]["pitch"])
 
 
 if __name__ == "__main__":
