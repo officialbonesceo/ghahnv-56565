@@ -1,18 +1,17 @@
 {
-  "version": 2,
-  "title": "Technology transfer in computer science",
+  "version": 3,
+  "title": "Endogeny (biology)",
   "hook": "notice",
   "stamp": "REMEMBER",
-  "think": "Technology transfer in computer science refers to the\u2026",
+  "think": "Endogeny, in biology, refers to the property of\u2026",
   "board_lines": [
-    "Technology transfer in computer science",
-    "Technology transfer in computer science refers t",
-    "These technologies may be abstract, such as algo"
+    "Endogeny (biology)",
+    "Endogeny, in biology, refers to the property of "
   ],
   "animations": [
     {
       "t": 0.0,
-      "t_end": 0.6,
+      "t_end": 0.35,
       "anim": "walk",
       "pool": [
         "walk",
@@ -21,8 +20,8 @@
       ]
     },
     {
-      "t": 0.6,
-      "t_end": 4.0,
+      "t": 0.35,
+      "t_end": 2.2,
       "anim": "agree",
       "pool": [
         "walk",
@@ -31,18 +30,18 @@
       ]
     },
     {
-      "t": 4.0,
+      "t": 2.2,
+      "t_end": 5.5,
+      "anim": "agree",
+      "pool": [
+        "walk",
+        "tripo_teach",
+        "agree"
+      ]
+    },
+    {
+      "t": 5.5,
       "t_end": 10.0,
-      "anim": "agree",
-      "pool": [
-        "walk",
-        "tripo_teach",
-        "agree"
-      ]
-    },
-    {
-      "t": 10.0,
-      "t_end": 18.0,
       "anim": "tripo_teach",
       "pool": [
         "walk",
@@ -51,9 +50,19 @@
       ]
     },
     {
-      "t": 18.0,
-      "t_end": 40.0,
+      "t": 10.0,
+      "t_end": 16.0,
       "anim": "agree",
+      "pool": [
+        "walk",
+        "tripo_teach",
+        "agree"
+      ]
+    },
+    {
+      "t": 16.0,
+      "t_end": 40.0,
+      "anim": "tripo_teach",
       "pool": [
         "walk",
         "tripo_teach",
@@ -74,55 +83,55 @@
       "sfx": "none"
     },
     {
-      "t": 0.7,
+      "t": 0.5,
       "mode": "face_slam",
       "note": "hard zoom to face for hook",
       "sfx": "whoosh_slam"
     },
     {
-      "t": 2.2,
+      "t": 1.6,
       "mode": "pull_back",
       "note": "pull to show board + body",
       "sfx": "whoosh"
     },
     {
-      "t": 3.8,
+      "t": 2.8,
       "mode": "medium",
       "note": "waist-up teach",
       "sfx": "soft_pop"
     },
     {
-      "t": 5.5,
+      "t": 4.5,
       "mode": "board",
-      "note": "board priority, hand edge visible",
+      "note": "board + shoulders, not head-only",
       "sfx": "whoosh"
     },
     {
-      "t": 9.5,
+      "t": 7.5,
       "mode": "board",
-      "note": "board priority, hand edge visible",
+      "note": "board + shoulders, not head-only",
       "sfx": "whoosh"
     },
     {
-      "t": 12.0,
-      "mode": "push_in",
-      "note": "slow push into character",
+      "t": 10.0,
+      "mode": "side",
+      "note": "side energy angle",
       "sfx": "whoosh"
     },
     {
-      "t": 16.0,
+      "t": 13.5,
       "mode": "face_soft",
       "note": "soft close for stamp/recap",
       "sfx": "soft_pop"
     },
     {
-      "t": 20.0,
-      "mode": "pull_back",
-      "note": "pull to show board + body",
-      "sfx": "whoosh"
+      "t": 17.0,
+      "mode": "medium",
+      "note": "waist-up teach",
+      "sfx": "soft_pop"
     },
     {
-      "t": 26.0,
+      "t": 22.0,
       "mode": "medium",
       "note": "waist-up teach",
       "sfx": "soft_pop"
@@ -130,150 +139,150 @@
   ],
   "sfx": [
     {
-      "t": 0.62,
+      "t": 0.42,
       "kind": "whoosh",
       "gain": 0.55
     },
     {
-      "t": 0.7,
+      "t": 0.5,
       "kind": "slam",
       "gain": 0.85
     },
     {
-      "t": 2.1500000000000004,
+      "t": 1.55,
       "kind": "whoosh",
       "gain": 0.4
     },
     {
-      "t": 3.8,
+      "t": 2.8,
       "kind": "soft_pop",
       "gain": 0.35
     },
     {
-      "t": 5.45,
+      "t": 4.45,
       "kind": "whoosh",
       "gain": 0.4
     },
     {
-      "t": 9.45,
+      "t": 7.45,
       "kind": "whoosh",
       "gain": 0.4
     },
     {
-      "t": 11.95,
+      "t": 9.95,
       "kind": "whoosh",
       "gain": 0.4
     },
     {
-      "t": 15.44,
+      "t": 12.94,
       "kind": "whoosh",
       "gain": 0.45
     },
     {
-      "t": 15.5,
+      "t": 13.0,
       "kind": "slam",
       "gain": 0.9
     },
     {
-      "t": 16.0,
+      "t": 13.5,
       "kind": "soft_pop",
       "gain": 0.35
     },
     {
-      "t": 19.95,
-      "kind": "whoosh",
-      "gain": 0.4
+      "t": 17.0,
+      "kind": "soft_pop",
+      "gain": 0.35
     },
     {
-      "t": 26.0,
+      "t": 22.0,
       "kind": "soft_pop",
       "gain": 0.35
     }
   ],
   "overlays": [
     {
-      "t": 1.0,
-      "dur": 2.2,
+      "t": 0.8,
+      "dur": 1.8,
       "type": "think",
-      "text": "Technology transfer in computer science refers to the\u2026"
+      "text": "Endogeny, in biology, refers to the property of\u2026"
     },
     {
-      "t": 15.5,
-      "dur": 3.5,
+      "t": 13.0,
+      "dur": 3.0,
       "type": "stamp",
       "text": "REMEMBER"
     }
   ],
   "captions": [
     {
-      "t": 0.8,
-      "dur": 2.4,
+      "t": 0.6,
+      "dur": 2.0,
       "text": "Ever notice this",
-      "y": 0.42,
-      "style": "capsule"
+      "y": 0.72,
+      "style": "stroke_bold"
     },
     {
-      "t": 3.4,
-      "dur": 2.4,
-      "text": "Technology transfer in comput\u2026",
-      "y": 0.42,
-      "style": "capsule"
+      "t": 2.7,
+      "dur": 2.0,
+      "text": "Endogeny, in biology, refers \u2026",
+      "y": 0.72,
+      "style": "stroke_bold"
     },
     {
-      "t": 6.0,
-      "dur": 2.4,
-      "text": "to the transfer of technology\u2026",
-      "y": 0.42,
-      "style": "capsule"
+      "t": 4.8,
+      "dur": 2.0,
+      "text": "property of originating or de\u2026",
+      "y": 0.72,
+      "style": "stroke_bold"
     },
     {
-      "t": 8.6,
-      "dur": 2.4,
-      "text": "in computer science or applie\u2026",
-      "y": 0.42,
-      "style": "capsule"
+      "t": 6.9,
+      "dur": 2.0,
+      "text": "within an organism, tissue, o\u2026",
+      "y": 0.72,
+      "style": "stroke_bold"
     },
     {
-      "t": 11.2,
-      "dur": 2.4,
-      "text": "research, from universities a\u2026",
-      "y": 0.42,
-      "style": "capsule"
+      "t": 9.0,
+      "dur": 2.0,
+      "text": "Endogeny, in biology, refers \u2026",
+      "y": 0.72,
+      "style": "stroke_bold"
     },
     {
-      "t": 13.8,
-      "dur": 2.4,
-      "text": "the private sector",
-      "y": 0.42,
-      "style": "capsule"
+      "t": 11.1,
+      "dur": 2.0,
+      "text": "property of originating or de\u2026",
+      "y": 0.72,
+      "style": "stroke_bold"
     },
     {
-      "t": 16.4,
-      "dur": 2.4,
-      "text": "Technology transfer in comput\u2026",
-      "y": 0.42,
-      "style": "capsule"
+      "t": 13.2,
+      "dur": 2.0,
+      "text": "within an organism, tissue, o\u2026",
+      "y": 0.72,
+      "style": "stroke_bold"
     },
     {
-      "t": 19.0,
-      "dur": 2.4,
-      "text": "to the transfer of technology\u2026",
-      "y": 0.42,
-      "style": "capsule"
+      "t": 15.3,
+      "dur": 2.0,
+      "text": "For your exam, remember the key",
+      "y": 0.72,
+      "style": "stroke_bold"
     }
   ],
   "caption_safe": {
-    "style": "capsule",
+    "style": "stroke_bold",
     "font_weight": "bold",
     "max_words": 6,
     "max_chars": 32,
-    "fontsize_ratio": 0.038,
-    "box": true,
-    "box_opacity": 0.72,
+    "fontsize_ratio": 0.036,
+    "box": false,
+    "box_opacity": 0.0,
     "x_align": "center",
-    "y_min": 0.36,
-    "y_max": 0.5,
-    "y_default": 0.42,
+    "y_min": 0.68,
+    "y_max": 0.76,
+    "y_default": 0.72,
     "avoid": {
       "top_left_profile": {
         "x": [
@@ -305,24 +314,14 @@
           0.78
         ]
       },
-      "bottom_desc": {
+      "bottom_profile_tab": {
         "x": [
           0.0,
           1.0
         ],
         "y": [
-          0.82,
+          0.88,
           1.0
-        ]
-      },
-      "bottom_captions_ui": {
-        "x": [
-          0.0,
-          1.0
-        ],
-        "y": [
-          0.72,
-          0.88
         ]
       }
     }
@@ -347,9 +346,9 @@
   "voice": {
     "style": "cartoon_clear",
     "edge_voice": "en-US-GuyNeural",
-    "rate": "+35%",
-    "pitch": "+12Hz",
-    "note": "faster cartoon but still human-understandable"
+    "rate": "+18%",
+    "pitch": "+4Hz",
+    "note": "clear, slightly upbeat, not rushed"
   },
-  "script_preview": "Ever notice this? Technology transfer in computer science refers to the transfer of technology developed in computer science or applied computing research, from universities and governments to the pri"
+  "script_preview": "Ever notice this? Endogeny, in biology, refers to the property of originating or developing from within an organism, tissue, or cell. Endogeny, in biology, refers to the property of originating or dev"
 }
