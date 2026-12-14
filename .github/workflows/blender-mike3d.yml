@@ -193,8 +193,12 @@ jobs:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           BUFFER_CHANNEL_ID: ${{ secrets.BUFFER_CHANNEL_ID }}
           BUFFER_ORG_ID: ${{ secrets.BUFFER_ORG_ID }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           if [ -z "$BUFFER_API_KEY" ]; then echo "NO_BUFFER_SECRET"; exit 0; fi
+          python3 -m pip install --user requests >/dev/null 2>&1 || true
           python3 scripts/upload_buffer.py || true
           cat buffer_result.json 2>/dev/null || true
 
@@ -208,6 +212,7 @@ jobs:
           YOUTUBE_PRIVACY: ${{ secrets.YOUTUBE_PRIVACY }}
         run: |
           if [ -z "$YOUTUBE_REFRESH_TOKEN" ]; then echo "NO_YT_SECRET"; exit 0; fi
+          python3 -m pip install --user google-auth google-auth-oauthlib google-api-python-client >/dev/null
           python3 scripts/upload_youtube.py || true
           cat youtube_result.json 2>/dev/null || true
 
