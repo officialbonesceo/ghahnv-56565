@@ -43,7 +43,7 @@ jobs:
           python3 scripts/mike_director.py
           cat topic.json
           head -c 400 script.txt; echo
-          python3 -c "import json;d=json.load(open('data/director.json'));print('ANIMS',[a['anim'] for a in d.get('animations',[])]);print('SFX',len(d.get('sfx',[])))"
+          python3 -c "import json;d=json.load(open('data/director.json'));print('ANIMS',[a['anim'] for a in d.get('animations',[])]);print('SFX',len(d.get('sfx',[])));print('CAP_Y',d.get('caption_safe',{}).get('y_default'))"
 
       - name: inject-classroom
         run: |
@@ -78,6 +78,12 @@ jobs:
               t = t.replace("    setup_tripo_lights()", "    print('ENV_LIGHTS')")
           t = t.replace('shading.light = "STUDIO"', 'shading.light = "FLAT"')
           t = t.replace("kb = ensure_mouth_shape_key(body)", "kb = ensure_mouth_shape_key(body, arm)")
+          # Soft board cam — shoulders + board, not head-only crop
+          old_cam = "(int(f * 5.5), Vector((0.35, -1.15, 2.05)), board_aim, 40),\n        (int(f * 9.0), Vector((0.55, -1.35, 2.10)), board_aim + Vector((0.1, 0, 0)), 38),"
+          new_cam = "(int(f * 5.5), Vector((0.25, -2.4, mid.z + 0.35)), Vector((0.0, 2.2, 2.3)), 38),\n        (int(f * 9.0), Vector((0.35, -2.6, mid.z + 0.30)), Vector((0.0, 2.3, 2.25)), 40),"
+          if old_cam in t:
+              t = t.replace(old_cam, new_cam)
+              print("BOARD_CAM_SOFT")
           teach.write_text(t)
           print("INJECT_OK", teach.stat().st_size)
           PY
@@ -127,19 +133,19 @@ jobs:
               return str(s).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "%%")
           plan = json.loads(Path("data/director.json").read_text()) if Path("data/director.json").exists() else {}
           stamp = (plan.get("stamp") or "EXAM TIP")[:24]
-          y = float((plan.get("caption_safe") or {}).get("y_default") or 0.42)
+          y = float((plan.get("caption_safe") or {}).get("y_default") or 0.84)
           parts = []
           for cap in (plan.get("captions") or [])[:6]:
               text = esc(cap.get("text") or "")
               if not text: continue
               start = float(cap.get("t") or 0); dur = float(cap.get("dur") or 2.2)
-              parts.append(f"drawtext=text='{text}':fontcolor=white:fontsize=42:x=(w-text_w)/2:y=h*{y:.2f}:box=1:boxcolor=black@0.72:boxborderw=14:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
+              parts.append(f"drawtext=text='{text}':fontcolor=white:fontsize=42:x=(w-text_w)/2:y=h*{y:.2f}:box=1:boxcolor=black@0.78:boxborderw=14:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
           for ov in plan.get("overlays") or []:
               text = esc(ov.get("text") or "")
               if not text: continue
               start = float(ov.get("t") or 0); dur = float(ov.get("dur") or 2)
               if ov.get("type") == "think":
-                  parts.append(f"drawtext=text='{text}':fontcolor=white:fontsize=20:x=(w-text_w)/2:y=h*0.20:box=1:boxcolor=0x2a2a40@0.78:boxborderw=12:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
+                  parts.append(f"drawtext=text='{text}':fontcolor=white:fontsize=20:x=(w-text_w)/2:y=h*0.18:box=1:boxcolor=0x2a2a40@0.78:boxborderw=12:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
               elif ov.get("type") == "stamp":
                   parts.append(f"drawtext=text='{text}':fontcolor=yellow:fontsize=40:x=(w-text_w)/2:y=h*0.55:box=1:boxcolor=black@0.65:boxborderw=14:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
           if not any(o.get("type")=="stamp" for o in (plan.get("overlays") or [])):
