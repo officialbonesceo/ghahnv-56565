@@ -1,8 +1,8 @@
 name: mike-3d-production
 
 on:
-  schedule:
-    - cron: "15 19 * * *"
+  # POSTS PAUSED — render-only until fixed. No Buffer/YouTube/TikTok/Facebook.
+  # schedule disabled
   workflow_dispatch:
     inputs:
       env_mode:
@@ -83,7 +83,6 @@ jobs:
           if old_cam in t:
               t = t.replace(old_cam, new_cam)
               print("BOARD_CAM_SOFT")
-          # Darker / stronger mouth open-close
           t = t.replace("lower_down = h * 0.018", "lower_down = h * 0.045")
           t = t.replace("upper_up = h * 0.005", "upper_up = h * 0.012")
           t = t.replace("fwd = h * 0.006", "fwd = h * 0.018\n    inward = h * 0.022")
@@ -147,7 +146,6 @@ jobs:
           stamp = (plan.get("stamp") or "EXAM TIP")[:24]
           y = float((plan.get("caption_safe") or {}).get("y_default") or 0.72)
           parts = []
-          # Stroke bold captions — no card/box; above profile tab (~y 0.72)
           for cap in (plan.get("captions") or [])[:6]:
               text = esc(cap.get("text") or "")
               if not text: continue
@@ -201,39 +199,14 @@ jobs:
           Path("title_short.txt").write_text(title + "\n")
           Path("hook.txt").write_text(f"Ever notice this about {title}?\n")
           Path("tiktok_caption.txt").write_text(f"{title} explained simple\n\n#learnontiktok #science #exam #studytok\n")
-          Path("tiktok_comment.txt").write_text("What should Mike teach next?\n")
-          print("POST_META", title)
+          print("POST_META", title, "(posts paused — no upload)")
           P
           ls -lh output.mp4
 
-      - name: buffer-post
-        continue-on-error: true
-        env:
-          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
-          BUFFER_CHANNEL_ID: ${{ secrets.BUFFER_CHANNEL_ID }}
-          BUFFER_ORG_ID: ${{ secrets.BUFFER_ORG_ID }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
+      - name: posts-paused
         run: |
-          if [ -z "$BUFFER_API_KEY" ]; then echo "NO_BUFFER_SECRET"; exit 0; fi
-          python3 -m pip install --user requests >/dev/null 2>&1 || true
-          python3 scripts/upload_buffer.py || true
-          cat buffer_result.json 2>/dev/null || true
-
-      - name: youtube-post
-        continue-on-error: true
-        env:
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-          YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
-          YOUTUBE_PRIVACY: ${{ secrets.YOUTUBE_PRIVACY }}
-        run: |
-          if [ -z "$YOUTUBE_REFRESH_TOKEN" ]; then echo "NO_YT_SECRET"; exit 0; fi
-          python3 -m pip install --user google-auth google-auth-oauthlib google-api-python-client >/dev/null
-          python3 scripts/upload_youtube.py || true
-          cat youtube_result.json 2>/dev/null || true
+          echo "ALL MIKE POSTS PAUSED — Buffer/TikTok/Facebook/YouTube skipped"
+          echo "Render + artifact only. Re-enable posts when video is fixed."
 
       - name: commit-output
         continue-on-error: true
@@ -242,7 +215,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add assets/blender/mike_classroom.mp4 assets/blender/mike_studio.mp4 assets/blender/mike_3d_production.mp4 assets/blender/mike_voice.wav topic.json script.txt data/director.json data/seen_topics.json || true
           if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike 3D production post (live topic)"
+            git commit -m "Mike 3D render only (posts paused)"
             git push || true
           fi
 
@@ -259,7 +232,5 @@ jobs:
             topic.json
             script.txt
             output.mp4
-            buffer_result.json
-            youtube_result.json
           if-no-files-found: error
           retention-days: 14
