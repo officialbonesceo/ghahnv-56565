@@ -12,11 +12,7 @@ CAM modes:
 SFX tags (Lane-style, Mike-appropriate):
   whoosh | slam | soft_pop | none
 
-CAPTION safe zone (9:16 TikTok/YouTube Shorts):
-  Avoid top-left profile, bottom-right like/share, bottom description strip.
-  Preferred: center-mid capsule, y ~ 38–48% of height.
-
-PROPS: keyword → Lucide / Tabler / Material icon names (free commercial).
+CAPTION: bottom track (Mike class HTML) — never over face/body.
 """
 from __future__ import annotations
 
@@ -25,56 +21,49 @@ import json
 import re
 from pathlib import Path
 
-# ---- production animation pool (AI picks order; Alert banned) ----
 ANIM_POOL = ("walk", "tripo_teach", "agree")
 
-# ---- camera library ----
 CAM_LIBRARY = {
     "full": {"note": "room + full body establish", "sfx": "none"},
     "face_slam": {"note": "hard zoom to face for hook", "sfx": "whoosh_slam"},
     "medium": {"note": "waist-up teach", "sfx": "soft_pop"},
-    "board": {"note": "board priority, hand edge visible", "sfx": "whoosh"},
+    "board": {"note": "board + shoulders, not head-only", "sfx": "whoosh"},
     "side": {"note": "side energy angle", "sfx": "whoosh"},
     "face_soft": {"note": "soft close for stamp/recap", "sfx": "soft_pop"},
     "push_in": {"note": "slow push into character", "sfx": "whoosh"},
     "pull_back": {"note": "pull to show board + body", "sfx": "whoosh"},
 }
 
-# TikTok / YT Shorts UI avoid zones (fractions of 720x1280)
 CAPTION_SAFE = {
     "style": "capsule",
     "font_weight": "bold",
     "max_words": 6,
     "max_chars": 32,
-    "fontsize_ratio": 0.038,  # ~48px at 1280
+    "fontsize_ratio": 0.038,
     "box": True,
-    "box_opacity": 0.72,
-    # preferred band — center-mid, clear of profile / like / desc
+    "box_opacity": 0.78,
     "x_align": "center",
-    "y_min": 0.36,
-    "y_max": 0.50,
-    "y_default": 0.42,
+    "y_min": 0.78,
+    "y_max": 0.88,
+    "y_default": 0.84,
     "avoid": {
         "top_left_profile": {"x": [0.0, 0.28], "y": [0.0, 0.14]},
         "top_right_menu": {"x": [0.78, 1.0], "y": [0.0, 0.12]},
-        "right_actions": {"x": [0.82, 1.0], "y": [0.35, 0.78]},  # like share comment
-        "bottom_desc": {"x": [0.0, 1.0], "y": [0.82, 1.0]},
-        "bottom_captions_ui": {"x": [0.0, 1.0], "y": [0.72, 0.88]},
+        "right_actions": {"x": [0.82, 1.0], "y": [0.35, 0.78]},
+        "bottom_desc": {"x": [0.0, 1.0], "y": [0.90, 1.0]},
     },
 }
 
-# Free commercial icon sources for props (no Flaticon credit trap)
 PROP_SOURCES = {
-    "primary": "https://lucide.dev",  # ISC
+    "primary": "https://lucide.dev",
     "also": [
-        "https://tabler.io/icons",  # MIT
-        "https://fonts.google.com/icons",  # Material Symbols Apache 2.0
-        "https://css.gg",  # MIT (css icons)
+        "https://tabler.io/icons",
+        "https://fonts.google.com/icons",
+        "https://css.gg",
     ],
     "avoid_free_tier_credit": ["flaticon", "icons8 free", "noun project free"],
 }
 
-# topic keyword → lucide-style icon names for optional stamp/bubble props
 PROP_MAP = {
     "water": ["droplets", "waves"],
     "cycle": ["refresh-cw", "repeat"],
@@ -132,7 +121,7 @@ def _think_phrase(title: str, extract: str) -> str:
 
 def _board_lines(title: str, extract: str) -> list[str]:
     sents = [s.strip() for s in re.split(r"[.!?]\s+", extract) if s.strip()]
-    lines = [title.strip() or "Lesson"]
+    lines = [title.strip() or "Mike's Class"]
     for s in sents[:3]:
         if s.lower() != lines[0].lower():
             lines.append(s[:48])
@@ -142,18 +131,14 @@ def _board_lines(title: str, extract: str) -> list[str]:
 
 
 def _pick_anims(title: str, extract: str, hook: str) -> list[dict]:
-    """Choose ordered body clips from production pool — varies per topic."""
     seed = title + "|" + extract[:80]
-    # Always start with short walk, never Alert
     seq = ["walk"]
     mid_a = _stable_pick(seed + "m1", ["tripo_teach", "agree"])
     mid_b = "agree" if mid_a == "tripo_teach" else "tripo_teach"
     if hook in ("exam", "myth"):
-        # more agreement / emphasis
         seq += [mid_b, "agree", mid_a, "agree"]
     else:
         seq += [mid_a, "agree", mid_b, "agree"]
-    # timeline slots (seconds)
     slots = [0.0, 0.6, 4.0, 10.0, 18.0]
     out = []
     for i, name in enumerate(seq):
@@ -164,11 +149,10 @@ def _pick_anims(title: str, extract: str, hook: str) -> list[dict]:
 
 
 def _pick_camera(hook: str, title: str) -> list[dict]:
-    """Vary camera path; always include face_slam on hook + board window."""
     seed = hook + "|" + title
     side_or_push = _stable_pick(seed + "c1", ["side", "push_in"])
     end_mode = _stable_pick(seed + "c2", ["medium", "face_soft", "pull_back"])
-    cams = [
+    return [
         {"t": 0.0, "mode": "full", **CAM_LIBRARY["full"]},
         {"t": 0.7, "mode": "face_slam", **CAM_LIBRARY["face_slam"]},
         {"t": 2.2, "mode": "pull_back", **CAM_LIBRARY["pull_back"]},
@@ -180,11 +164,9 @@ def _pick_camera(hook: str, title: str) -> list[dict]:
         {"t": 20.0, "mode": end_mode, **CAM_LIBRARY[end_mode]},
         {"t": 26.0, "mode": "medium", **CAM_LIBRARY["medium"]},
     ]
-    return cams
 
 
 def _sfx_events(camera: list[dict], overlays: list[dict]) -> list[dict]:
-    """Whoosh/slam beats aligned to camera cuts and stamps (Lane pattern)."""
     events = []
     for c in camera:
         sfx = c.get("sfx") or "none"
@@ -206,9 +188,7 @@ def _sfx_events(camera: list[dict], overlays: list[dict]) -> list[dict]:
 
 
 def _caption_chunks(script: str, title: str) -> list[dict]:
-    """Short on-screen captions in safe mid band — max ~6 words."""
     text = (script or title or "").strip()
-    # split into short phrases
     parts = re.split(r"[.!?]+\s*", text)
     chunks = []
     t = 0.8
@@ -217,7 +197,6 @@ def _caption_chunks(script: str, title: str) -> list[dict]:
         if len(p) < 4:
             continue
         words = p.split()
-        # break into <= 6 words
         for i in range(0, len(words), 6):
             bit = " ".join(words[i : i + 6])
             if len(bit) > 32:
@@ -250,7 +229,6 @@ def _pick_props(title: str, extract: str) -> list[str]:
             found.extend(icons)
     if not found:
         found = list(PROP_MAP["default"])
-    # unique preserve order
     out = []
     for x in found:
         if x not in out:
@@ -275,7 +253,7 @@ def build_director(topic: dict, script: str = "") -> dict:
     sfx = _sfx_events(camera, overlays)
     props = _pick_props(title, extract)
 
-    plan = {
+    return {
         "version": 2,
         "title": title,
         "hook": hook,
@@ -300,7 +278,6 @@ def build_director(topic: dict, script: str = "") -> dict:
         },
         "script_preview": (script or "")[:200],
     }
-    return plan
 
 
 def main():
