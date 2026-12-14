@@ -1,13 +1,13 @@
 {
   "version": 2,
-  "title": "Genetic method",
+  "title": "Deductive-nomological model",
   "hook": "notice",
   "stamp": "REMEMBER",
-  "think": "The genetic method is a method of teaching\u2026",
+  "think": "The deductive-nomological model of scientific explanatio",
   "board_lines": [
-    "Genetic method",
-    "The genetic method is a method of teaching mathe",
-    "As an alternative to the axiomatic system, the m"
+    "Deductive-nomological model",
+    "The deductive-nomological model of scientific ex",
+    "The DN model poses scientific explanation as a d"
   ],
   "animations": [
     {
@@ -23,7 +23,7 @@
     {
       "t": 0.6,
       "t_end": 4.0,
-      "anim": "tripo_teach",
+      "anim": "agree",
       "pool": [
         "walk",
         "tripo_teach",
@@ -43,7 +43,7 @@
     {
       "t": 10.0,
       "t_end": 18.0,
-      "anim": "agree",
+      "anim": "tripo_teach",
       "pool": [
         "walk",
         "tripo_teach",
@@ -117,9 +117,9 @@
     },
     {
       "t": 20.0,
-      "mode": "face_soft",
-      "note": "soft close for stamp/recap",
-      "sfx": "soft_pop"
+      "mode": "pull_back",
+      "note": "pull to show board + body",
+      "sfx": "whoosh"
     },
     {
       "t": 26.0,
@@ -180,9 +180,9 @@
       "gain": 0.35
     },
     {
-      "t": 20.0,
-      "kind": "soft_pop",
-      "gain": 0.35
+      "t": 19.95,
+      "kind": "whoosh",
+      "gain": 0.4
     },
     {
       "t": 26.0,
@@ -195,7 +195,7 @@
       "t": 1.0,
       "dur": 2.2,
       "type": "think",
-      "text": "The genetic method is a method of teaching\u2026"
+      "text": "The deductive-nomological model of scientific explanatio"
     },
     {
       "t": 15.5,
@@ -215,49 +215,49 @@
     {
       "t": 3.4,
       "dur": 2.4,
-      "text": "The genetic method is a method",
+      "text": "The deductive-nomological mod\u2026",
       "y": 0.42,
       "style": "capsule"
     },
     {
       "t": 6.0,
       "dur": 2.4,
-      "text": "of teaching mathematics coine\u2026",
+      "text": "also known as Hempel's model,\u2026",
       "y": 0.42,
       "style": "capsule"
     },
     {
       "t": 8.6,
       "dur": 2.4,
-      "text": "Toeplitz in 1927",
+      "text": "Hempel\u2013Oppenheim model, the P\u2026",
       "y": 0.42,
       "style": "capsule"
     },
     {
       "t": 11.2,
       "dur": 2.4,
-      "text": "The genetic method is a method",
+      "text": "the covering law model, is a",
       "y": 0.42,
       "style": "capsule"
     },
     {
       "t": 13.8,
       "dur": 2.4,
-      "text": "of teaching mathematics coine\u2026",
+      "text": "formal view of scientifically\u2026",
       "y": 0.42,
       "style": "capsule"
     },
     {
       "t": 16.4,
       "dur": 2.4,
-      "text": "Toeplitz in 1927",
+      "text": "asking, \"Why",
       "y": 0.42,
       "style": "capsule"
     },
     {
       "t": 19.0,
       "dur": 2.4,
-      "text": "As an alternative to the axio\u2026",
+      "text": "The deductive-nomological mod\u2026",
       "y": 0.42,
       "style": "capsule"
     }
@@ -328,8 +328,8 @@
     }
   },
   "props": [
-    "calculator",
-    "sigma"
+    "lightbulb",
+    "book-open"
   ],
   "prop_sources": {
     "primary": "https://lucide.dev",
@@ -351,5 +351,5 @@
     "pitch": "+12Hz",
     "note": "faster cartoon but still human-understandable"
   },
-  "script_preview": "Ever notice this? The genetic method is a method of teaching mathematics coined by Otto Toeplitz in 1927. The genetic method is a method of teaching mathematics coined by Otto Toeplitz in 1927. As an "
+  "script_preview": "Ever notice this? The deductive-nomological model of scientific explanation, also known as Hempel's model, the Hempel\u2013Oppenheim model, the Popper\u2013Hempel model, or the covering law model, is a formal v"
 }
