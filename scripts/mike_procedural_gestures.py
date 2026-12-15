@@ -1,5 +1,6 @@
 # Procedural Mike body (NO animation clips). Safe to inject mid-file.
 # explain_sway, point_left/right, pray_center; prop aside layout
+# Blender 5.0+: Action no longer has .fcurves — do not touch them.
 import math
 from pathlib import Path
 
@@ -125,10 +126,7 @@ def sequence_procedural(arm, root, fps, total, prop_side="right"):
     key_pose(t_back, open_r, open_rf, open_l, open_lf)
     key_pose(total, open_r, open_rf, open_l, open_lf)
 
-    if arm.animation_data and arm.animation_data.action:
-        for fc in arm.animation_data.action.fcurves:
-            for kp in fc.keyframe_points:
-                kp.interpolation = "BEZIER"
+    # Blender 5: Action has no .fcurves — leave default interpolation
     print("PROCEDURAL_BODY", prop_side, "frames", total)
 
 
