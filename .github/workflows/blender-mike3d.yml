@@ -1,16 +1,15 @@
 name: mike-3d-production
 
 on:
-  # POSTS PAUSED — render-only until fixed. No Buffer/YouTube/TikTok/Facebook.
-  # schedule disabled
+  # POSTS PAUSED — render only
   workflow_dispatch:
     inputs:
       env_mode:
         description: "classroom | studio | both"
         required: false
-        default: "both"
+        default: "classroom"
         type: choice
-        options: [both, classroom, studio]
+        options: [classroom, studio, both]
   push:
     paths:
       - "data/force_blender3d.tick"
@@ -32,192 +31,122 @@ jobs:
       - name: install-deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender xvfb ffmpeg python3 python3-numpy python3-pip fonts-dejavu-core espeak-ng libsndfile1 || true
-          blender --version || true
-          python3 -m pip install --user numpy soundfile edge-tts requests || true
+          sudo apt-get install -y blender xvfb ffmpeg python3 python3-numpy python3-pip fonts-dejavu-core libsndfile1 || true
+          python3 -m pip install --user numpy edge-tts requests || true
 
-      - name: topic-script-director
+      - name: topic-director
         run: |
           mkdir -p assets/blender data
           python3 scripts/mike_live_topic.py
           python3 scripts/mike_director.py
-          cat topic.json
-          head -c 400 script.txt; echo
-          python3 -c "import json;d=json.load(open('data/director.json'));print('ANIMS',[a['anim'] for a in d.get('animations',[])]);print('CAP',d.get('caption_safe',{}).get('y_default'),d.get('caption_safe',{}).get('box'));print('VOICE',d.get('voice',{}))"
+          echo "=== TOPIC ===" && cat topic.json
+          echo "=== SCRIPT ===" && head -c 500 script.txt; echo
+          python3 -c "import json;d=json.load(open('data/director.json'));print('props',d.get('props'));print('cap_y',d.get('caption_safe',{}).get('y_default'))"
 
-      - name: inject-classroom
+      - name: inject-mono-procedural
         run: |
           python3 << 'PY'
           from pathlib import Path
           teach = Path("scripts/mike_teach_topic.py")
-          room = Path("scripts/classroom_env.py").read_text() if Path("scripts/classroom_env.py").exists() else ""
-          mouth = Path("scripts/mouth_head_vg.py").read_text() if Path("scripts/mouth_head_vg.py").exists() else ""
+          room = Path("scripts/classroom_env.py").read_text()
+          gest = Path("scripts/mike_procedural_gestures.py").read_text()
           t = teach.read_text()
-          marker = chr(10) + 'if __name__ == "__main__":'
-          if mouth and "HEAD_VG" not in t and marker in t:
-              t = t.replace(marker, chr(10) + "# HEAD_VG\n" + mouth + chr(10) + marker, 1)
-          if room and "build_classroom" not in t:
-              mark = "from mathutils import Vector\n"
-              if mark in t:
-                  t = t.replace(mark, mark + room + "\n", 1)
-              t = t.replace("def tripo_studio():", "def tripo_studio_UNUSED():")
-              t = t.replace("def setup_tripo_lights():", "def setup_tripo_lights_UNUSED():")
+          # inject mono env helpers
+          mark = "from mathutils import Vector\n"
+          if "build_classroom" not in t and mark in t:
+              t = t.replace(mark, mark + room + "\n" + gest + "\n", 1)
+          elif "run_procedural_body" not in t and mark in t:
+              t = t.replace(mark, mark + gest + "\n", 1)
+          # force mono classroom always
+          t = t.replace("def tripo_studio():", "def tripo_studio_UNUSED():")
+          t = t.replace("def setup_tripo_lights():", "def setup_tripo_lights_UNUSED():")
+          t = t.replace(
+              "    tripo_studio()",
+              "    _lines=['Lesson','Key idea']\n"
+              "    try:\n"
+              "        _p=Path('assets/blender/board_lines.txt')\n"
+              "        if _p.exists(): _lines=[x for x in _p.read_text().splitlines() if x.strip()][:4]\n"
+              "    except Exception: pass\n"
+              "    build_classroom(_lines)\n",
+          )
+          t = t.replace("    setup_tripo_lights()", "    print('MONO_LIGHTS_IN_ENV')")
+          # NO animation clips — procedural body only
+          if "run_procedural_body" in t or "run_procedural_body" in gest:
               t = t.replace(
-                  "    tripo_studio()",
-                  "    import os as _os\n"
-                  "    _lines = ['Lesson', 'Key idea']\n"
-                  "    try:\n"
-                  "        _p = Path('assets/blender/board_lines.txt')\n"
-                  "        if _p.exists(): _lines = [x for x in _p.read_text().splitlines() if x.strip()][:4]\n"
-                  "    except Exception: pass\n"
-                  "    if _os.environ.get('MIKE_ENV', 'classroom') == 'studio':\n"
-                  "        build_studio(_lines)\n"
-                  "    else:\n"
-                  "        build_classroom(_lines)\n",
+                  "    sequence_body(arm, fps, total)",
+                  "    root = bpy.data.objects.get('MikeRoot')\n"
+                  "    run_procedural_body(arm, root, fps, total)\n",
               )
-              t = t.replace("    setup_tripo_lights()", "    print('ENV_LIGHTS')")
           t = t.replace('shading.light = "STUDIO"', 'shading.light = "FLAT"')
           t = t.replace("kb = ensure_mouth_shape_key(body)", "kb = ensure_mouth_shape_key(body, arm)")
-          old_cam = "(int(f * 5.5), Vector((0.35, -1.15, 2.05)), board_aim, 40),\n        (int(f * 9.0), Vector((0.55, -1.35, 2.10)), board_aim + Vector((0.1, 0, 0)), 38),"
-          new_cam = "(int(f * 5.5), Vector((0.25, -2.4, mid.z + 0.35)), Vector((0.0, 2.2, 2.3)), 38),\n        (int(f * 9.0), Vector((0.35, -2.6, mid.z + 0.30)), Vector((0.0, 2.3, 2.25)), 40),"
-          if old_cam in t:
-              t = t.replace(old_cam, new_cam)
-              print("BOARD_CAM_SOFT")
+          # stronger mouth
           t = t.replace("lower_down = h * 0.018", "lower_down = h * 0.045")
           t = t.replace("upper_up = h * 0.005", "upper_up = h * 0.012")
-          t = t.replace("fwd = h * 0.006", "fwd = h * 0.018\n    inward = h * 0.022")
-          if "inward * lip" not in t and "kb.data[i].co.y -= fwd * lip * 0.5" in t:
-              t = t.replace(
-                  "kb.data[i].co.y -= fwd * lip * 0.5",
-                  "kb.data[i].co.y -= fwd * lip\n            kb.data[i].co.y -= inward * lip * 0.8",
-              )
-          t = t.replace(
-              "if v < 0.12:\n            v = 0.0\n        else:\n            v = min(0.85, (v - 0.08) / 0.55) ** 0.8",
-              "if v < 0.08:\n            v = 0.0\n        else:\n            v = min(1.0, (v - 0.05) / 0.42) ** 0.65",
-          )
           teach.write_text(t)
-          print("INJECT_OK", teach.stat().st_size)
+          print("INJECT", teach.stat().st_size)
           PY
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
 
-      - name: assemble-mike-glb
+      - name: assemble-glb
         run: |
           python3 scripts/assemble_mike_glb.py || true
           if [ -f assets/mike/Mikeanim.glb ]; then ls -lh assets/mike/Mikeanim.glb
           elif [ -f assets/mike/Mike.glb ]; then ls -lh assets/mike/Mike.glb
-          else echo "NO GLB" >&2; exit 1; fi
+          else echo NO_GLB; exit 1; fi
 
-      - name: generate-voice
+      - name: voice
         run: |
-          mkdir -p assets/blender
           SCRIPT=$(cat script.txt)
           edge-tts --voice en-US-GuyNeural --rate=+18% --pitch=+4Hz --text "$SCRIPT" --write-media assets/blender/mike_voice_raw.mp3
           ffmpeg -y -i assets/blender/mike_voice_raw.mp3 -af "asetrate=24000*1.06,aresample=24000,atempo=0.97" assets/blender/mike_voice_fast.wav
           DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 assets/blender/mike_voice_fast.wav)
-          ffmpeg -y -f lavfi -i "anoisesrc=color=brown:amplitude=0.012:duration=${DUR}" -f lavfi -i "sine=frequency=180:sample_rate=24000:duration=${DUR}" -filter_complex "[1:a]volume=0.006[s];[0:a][s]amix=inputs=2:duration=first,volume=0.3" assets/blender/ambience.wav
-          ffmpeg -y -i assets/blender/mike_voice_fast.wav -i assets/blender/ambience.wav -filter_complex "[1:a]volume=0.15[a];[0:a][a]amix=inputs=2:duration=first:dropout_transition=0" assets/blender/mike_voice.wav
+          ffmpeg -y -f lavfi -i "anoisesrc=color=brown:amplitude=0.01:duration=${DUR}" -i assets/blender/mike_voice_fast.wav -filter_complex "[0:a]volume=0.12[a];[1:a][a]amix=inputs=2:duration=first" assets/blender/mike_voice.wav
 
-      - name: sfx-whoosh-slam
-        run: python3 scripts/mike_sfx.py
-
-      - name: render-classroom
-        if: ${{ github.event.inputs.env_mode != 'studio' }}
+      - name: render-mono
         run: |
-          mkdir -p assets/blender
           if [ -f assets/mike/Mikeanim.glb ]; then GLB=assets/mike/Mikeanim.glb; else GLB=assets/mike/Mike.glb; fi
-          TOPIC=$(python3 -c "import json; print(json.load(open('topic.json')).get('title',''))")
-          LINE=$(python3 -c "import json; e=json.load(open('topic.json')).get('extract',''); print((e.split('.')[0]+'.')[:80])")
-          export MIKE_ENV=classroom
+          TOPIC=$(python3 -c "import json;print(json.load(open('topic.json')).get('title',''))")
+          LINE=$(python3 -c "import json;e=json.load(open('topic.json')).get('extract','');print((e.split('.')[0]+'.')[:80])")
           xvfb-run -a env MIKE_ENV=classroom blender -b -noaudio -P scripts/mike_teach_topic.py -- \
             --glb "$GLB" --out assets/blender/mike_classroom_raw.mp4 \
             --voice assets/blender/mike_voice.wav \
             --width 720 --height 1280 --fps 24 --seconds 40 \
             --topic "$TOPIC" --line "$LINE"
 
-      - name: overlay-captions-stamps
-        if: ${{ github.event.inputs.env_mode != 'studio' }}
+      - name: captions
         run: |
           python3 << 'PY'
           import json, subprocess
           from pathlib import Path
           def esc(s):
-              return str(s).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "%%")
-          plan = json.loads(Path("data/director.json").read_text()) if Path("data/director.json").exists() else {}
-          stamp = (plan.get("stamp") or "EXAM TIP")[:24]
-          y = float((plan.get("caption_safe") or {}).get("y_default") or 0.72)
+              return str(s).replace('\\','\\\\').replace(':','\\:').replace("'","\\'").replace('%','%%')
+          plan = json.loads(Path('data/director.json').read_text()) if Path('data/director.json').exists() else {}
+          y = float((plan.get('caption_safe') or {}).get('y_default') or 0.72)
           parts = []
-          for cap in (plan.get("captions") or [])[:6]:
-              text = esc(cap.get("text") or "")
+          for cap in (plan.get('captions') or [])[:6]:
+              text = esc(cap.get('text') or '')
               if not text: continue
-              start = float(cap.get("t") or 0); dur = float(cap.get("dur") or 2.0)
-              parts.append(f"drawtext=text='{text}':fontcolor=white:fontsize=40:font='DejaVu Sans':x=(w-text_w)/2:y=h*{y:.2f}:borderw=4:bordercolor=black@0.9:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
-          for ov in plan.get("overlays") or []:
-              text = esc(ov.get("text") or "")
-              if not text: continue
-              start = float(ov.get("t") or 0); dur = float(ov.get("dur") or 2)
-              if ov.get("type") == "think":
-                  parts.append(f"drawtext=text='{text}':fontcolor=white:fontsize=20:x=(w-text_w)/2:y=h*0.16:borderw=3:bordercolor=black@0.85:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
-              elif ov.get("type") == "stamp":
-                  parts.append(f"drawtext=text='{text}':fontcolor=yellow:fontsize=38:x=(w-text_w)/2:y=h*0.52:borderw=4:bordercolor=black@0.9:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
-          if not any(o.get("type")=="stamp" for o in (plan.get("overlays") or [])):
-              parts.append(f"drawtext=text='{esc(stamp)}':fontcolor=yellow:fontsize=38:x=(w-text_w)/2:y=h*0.52:borderw=4:bordercolor=black@0.9:enable='between(t\\,13.0\\,16.0)'")
-          vf = ",".join(parts) if parts else "null"
-          src, dst = "assets/blender/mike_classroom_raw.mp4", "assets/blender/mike_classroom.mp4"
-          if Path(src).exists():
-              if vf == "null":
-                  subprocess.check_call(["cp", src, dst])
-              else:
-                  try:
-                      subprocess.check_call(["ffmpeg","-y","-i",src,"-vf",vf,"-c:v","libx264","-pix_fmt","yuv420p","-crf","18","-c:a","copy","-movflags","+faststart",dst])
-                  except Exception:
-                      subprocess.check_call(["cp", src, dst])
-          print("CLASSROOM_OUT", Path(dst).exists())
+              start=float(cap.get('t') or 0); dur=float(cap.get('dur') or 2)
+              parts.append(f"drawtext=text='{text}':fontcolor=white:fontsize=40:x=(w-text_w)/2:y=h*{y:.2f}:borderw=4:bordercolor=black@0.9:enable='between(t\\,{start:.2f}\\,{start+dur:.2f})'")
+          src, dst = 'assets/blender/mike_classroom_raw.mp4', 'assets/blender/mike_classroom.mp4'
+          if not Path(src).exists():
+              raise SystemExit('no raw video')
+          if not parts:
+              subprocess.check_call(['cp', src, dst])
+          else:
+              vf = ','.join(parts)
+              try:
+                  subprocess.check_call(['ffmpeg','-y','-i',src,'-vf',vf,'-c:v','libx264','-pix_fmt','yuv420p','-crf','18','-c:a','copy','-movflags','+faststart',dst])
+              except Exception:
+                  subprocess.check_call(['cp', src, dst])
+          print('OUT', Path(dst).stat().st_size)
           PY
-
-      - name: render-studio
-        if: ${{ github.event.inputs.env_mode != 'classroom' }}
-        run: |
-          if [ -f assets/mike/Mikeanim.glb ]; then GLB=assets/mike/Mikeanim.glb; else GLB=assets/mike/Mike.glb; fi
-          TOPIC=$(python3 -c "import json; print(json.load(open('topic.json')).get('title',''))")
-          LINE=$(python3 -c "import json; e=json.load(open('topic.json')).get('extract',''); print((e.split('.')[0]+'.')[:80])")
-          export MIKE_ENV=studio
-          xvfb-run -a env MIKE_ENV=studio blender -b -noaudio -P scripts/mike_teach_topic.py -- \
-            --glb "$GLB" --out assets/blender/mike_studio.mp4 \
-            --voice assets/blender/mike_voice.wav \
-            --width 720 --height 1280 --fps 24 --seconds 40 \
-            --topic "$TOPIC" --line "$LINE" || true
-
-      - name: prepare-post-files
-        run: |
-          cp -f assets/blender/mike_classroom.mp4 output.mp4 2>/dev/null || cp -f assets/blender/mike_studio.mp4 output.mp4
-          cp -f assets/blender/mike_classroom.mp4 assets/blender/mike_3d_production.mp4 2>/dev/null || true
-          python3 - << 'P'
-          import json
-          from pathlib import Path
-          t = json.loads(Path("topic.json").read_text())
-          title = (t.get("title") or "Lesson").strip()[:90]
-          Path("title_short.txt").write_text(title + "\n")
-          Path("hook.txt").write_text(f"Ever notice this about {title}?\n")
-          Path("tiktok_caption.txt").write_text(f"{title} explained simple\n\n#learnontiktok #science #exam #studytok\n")
-          print("POST_META", title, "(posts paused — no upload)")
-          P
+          cp -f assets/blender/mike_classroom.mp4 output.mp4
+          cp -f assets/blender/mike_classroom.mp4 assets/blender/mike_3d_production.mp4
           ls -lh output.mp4
 
       - name: posts-paused
-        run: |
-          echo "ALL MIKE POSTS PAUSED — Buffer/TikTok/Facebook/YouTube skipped"
-          echo "Render + artifact only. Re-enable posts when video is fixed."
-
-      - name: commit-output
-        continue-on-error: true
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/blender/mike_classroom.mp4 assets/blender/mike_studio.mp4 assets/blender/mike_3d_production.mp4 assets/blender/mike_voice.wav topic.json script.txt data/director.json data/seen_topics.json || true
-          if git diff --cached --quiet; then echo "No changes"; else
-            git commit -m "Mike 3D render only (posts paused)"
-            git push || true
-          fi
+        run: echo "POSTS PAUSED — artifact only"
 
       - name: pack
         uses: actions/upload-artifact@v4
@@ -225,7 +154,6 @@ jobs:
           name: mike-3d-production
           path: |
             assets/blender/mike_classroom.mp4
-            assets/blender/mike_studio.mp4
             assets/blender/mike_3d_production.mp4
             assets/blender/mike_voice.wav
             data/director.json
