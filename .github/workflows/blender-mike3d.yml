@@ -1,7 +1,6 @@
 name: mike-3d-production
 
 on:
-  # POSTS PAUSED — render only
   workflow_dispatch:
     inputs:
       env_mode:
@@ -40,28 +39,28 @@ jobs:
           python3 scripts/mike_live_topic.py
           python3 scripts/mike_director.py
           echo "=== TOPIC ===" && cat topic.json
-          echo "=== SCRIPT ===" && head -c 500 script.txt; echo
-          python3 -c "import json;d=json.load(open('data/director.json'));print('props',d.get('props'));print('cap_y',d.get('caption_safe',{}).get('y_default'))"
+          head -c 500 script.txt; echo
 
       - name: inject-mono-procedural
         run: |
           python3 << 'PY'
           from pathlib import Path
-          teach = Path("scripts/mike_teach_topic.py")
-          room = Path("scripts/classroom_env.py").read_text()
-          gest = Path("scripts/mike_procedural_gestures.py").read_text()
+          def strip_future(s):
+              lines = [ln for ln in s.splitlines(True) if not ln.lstrip().startswith('from __future__')]
+              return ''.join(lines)
+          teach = Path('scripts/mike_teach_topic.py')
+          room = strip_future(Path('scripts/classroom_env.py').read_text())
+          gest = strip_future(Path('scripts/mike_procedural_gestures.py').read_text())
           t = teach.read_text()
-          # inject mono env helpers
-          mark = "from mathutils import Vector\n"
-          if "build_classroom" not in t and mark in t:
-              t = t.replace(mark, mark + room + "\n" + gest + "\n", 1)
-          elif "run_procedural_body" not in t and mark in t:
-              t = t.replace(mark, mark + gest + "\n", 1)
-          # force mono classroom always
-          t = t.replace("def tripo_studio():", "def tripo_studio_UNUSED():")
-          t = t.replace("def setup_tripo_lights():", "def setup_tripo_lights_UNUSED():")
+          mark = 'from mathutils import Vector\n'
+          if 'build_classroom' not in t and mark in t:
+              t = t.replace(mark, mark + room + '\n' + gest + '\n', 1)
+          elif 'run_procedural_body' not in t and mark in t:
+              t = t.replace(mark, mark + gest + '\n', 1)
+          t = t.replace('def tripo_studio():', 'def tripo_studio_UNUSED():')
+          t = t.replace('def setup_tripo_lights():', 'def setup_tripo_lights_UNUSED():')
           t = t.replace(
-              "    tripo_studio()",
+              '    tripo_studio()',
               "    _lines=['Lesson','Key idea']\n"
               "    try:\n"
               "        _p=Path('assets/blender/board_lines.txt')\n"
@@ -69,21 +68,18 @@ jobs:
               "    except Exception: pass\n"
               "    build_classroom(_lines)\n",
           )
-          t = t.replace("    setup_tripo_lights()", "    print('MONO_LIGHTS_IN_ENV')")
-          # NO animation clips — procedural body only
-          if "run_procedural_body" in t or "run_procedural_body" in gest:
-              t = t.replace(
-                  "    sequence_body(arm, fps, total)",
-                  "    root = bpy.data.objects.get('MikeRoot')\n"
-                  "    run_procedural_body(arm, root, fps, total)\n",
-              )
+          t = t.replace('    setup_tripo_lights()', "    print('MONO_LIGHTS_IN_ENV')")
+          t = t.replace(
+              '    sequence_body(arm, fps, total)',
+              "    root = bpy.data.objects.get('MikeRoot')\n"
+              "    run_procedural_body(arm, root, fps, total)\n",
+          )
           t = t.replace('shading.light = "STUDIO"', 'shading.light = "FLAT"')
-          t = t.replace("kb = ensure_mouth_shape_key(body)", "kb = ensure_mouth_shape_key(body, arm)")
-          # stronger mouth
-          t = t.replace("lower_down = h * 0.018", "lower_down = h * 0.045")
-          t = t.replace("upper_up = h * 0.005", "upper_up = h * 0.012")
+          t = t.replace('kb = ensure_mouth_shape_key(body)', 'kb = ensure_mouth_shape_key(body, arm)')
+          t = t.replace('lower_down = h * 0.018', 'lower_down = h * 0.045')
+          t = t.replace('upper_up = h * 0.005', 'upper_up = h * 0.012')
           teach.write_text(t)
-          print("INJECT", teach.stat().st_size)
+          print('INJECT', teach.stat().st_size)
           PY
           python3 -m py_compile scripts/mike_teach_topic.py && echo COMPILE_OK
 
