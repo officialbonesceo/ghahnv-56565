@@ -40,9 +40,11 @@ jobs:
           tools/blender/blender --version | tee logs-blender-version.txt
 
       - name: Install Rhubarb
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          URL=$(curl -s https://api.github.com/repos/DanielSWolf/rhubarb-lip-sync/releases/tags/v1.13.0 \
-            | grep -o '"browser_download_url": *"[^"]*linux[^"]*\.zip"' | head -n 1 | sed 's/.*"\(https[^"]*\)"/\1/')
+          gh api repos/DanielSWolf/rhubarb-lip-sync/releases/latest --jq '.assets[].name' | tee rhubarb-assets.txt
+          URL=$(gh api repos/DanielSWolf/rhubarb-lip-sync/releases/latest --jq '.assets[].browser_download_url' | grep -i 'linux' | grep -i '\.zip$' | head -n 1)
           echo "Rhubarb URL: $URL"
           test -n "$URL"
           curl -L -o rhubarb.zip "$URL"
