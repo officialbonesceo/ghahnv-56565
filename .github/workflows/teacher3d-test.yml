@@ -41,8 +41,13 @@ jobs:
 
       - name: Install Rhubarb
         run: |
-          curl -L -o rhubarb.zip https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.13.0/rhubarb-lip-sync-1.13.0-linux.zip
+          URL=$(curl -s https://api.github.com/repos/DanielSWolf/rhubarb-lip-sync/releases/tags/v1.13.0 \
+            | grep -o '"browser_download_url": *"[^"]*linux[^"]*\.zip"' | head -n 1 | sed 's/.*"\(https[^"]*\)"/\1/')
+          echo "Rhubarb URL: $URL"
+          test -n "$URL"
+          curl -L -o rhubarb.zip "$URL"
           mkdir -p tools/rhubarb-bin && unzip -q rhubarb.zip -d tools/rhubarb-bin
+          if [ ! -f tools/rhubarb-bin/rhubarb ]; then mv tools/rhubarb-bin/*/* tools/rhubarb-bin/; fi
           chmod +x tools/rhubarb-bin/rhubarb
           tools/rhubarb-bin/rhubarb --version | head -n 1
 
