@@ -1,0 +1,31 @@
+{
+  "title": "What is a cell",
+  "fps": 24,
+  "voice": "en-US-GuyNeural",
+  "segments": [
+    {
+      "id": "intro",
+      "text": "Hello class. Today we learn about the cell.",
+      "expression": "smile",
+      "actions": [
+        {"at": 0.3, "do": "open_arms", "dur": 1.5}
+      ]
+    },
+    {
+      "id": "board",
+      "text": "A cell is the smallest unit of life. Look at the board.",
+      "expression": "serious",
+      "actions": [
+        {"at": 0.2, "do": "point_board", "dur": 1.5}
+      ]
+    },
+    {
+      "id": "write",
+      "text": "Remember this key idea. Every living thing is made of cells.",
+      "expression": "thinking",
+      "actions": [
+        {"at": 0.0, "do": "write_board", "dur": 3.0}
+      ]
+    }
+  ]
+}
