@@ -54,9 +54,13 @@ jobs:
           tools/rhubarb-bin/rhubarb --version | head -n 1
 
       - name: Prepare audio and timeline
+        env:
+          RHUBARB: tools/rhubarb-bin/rhubarb
         run: |
-          mkdir -p logs
+          set -o pipefail
+          mkdir -p logs build
           python3 teacher3d/prepare_audio.py teacher3d/lessons/fix_test.json 2>&1 | tee logs/prepare.log
+          test -f build/timeline.json
 
       - name: Render with Blender
         env:
