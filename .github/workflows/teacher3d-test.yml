@@ -1,0 +1,83 @@
+name: teacher3d-test
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "teacher3d/**"
+      - ".github/workflows/teacher3d-test.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: teacher3d-test
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check GLB asset
+        run: |
+          test -f assets/mike/Mikeanim.glb
+          head -c 4 assets/mike/Mikeanim.glb; echo
+          test "$(head -c 4 assets/mike/Mikeanim.glb)" = "glTF"
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg xz-utils unzip libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1
+          pip install edge-tts
+
+      - name: Install Blender 4.2
+        run: |
+          curl -L -o blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+          mkdir -p tools/blender && tar -xf blender.tar.xz -C tools/blender --strip-components=1
+          tools/blender/blender --version | tee logs-blender-version.txt
+
+      - name: Install Rhubarb
+        run: |
+          curl -L -o rhubarb.zip https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.13.0/rhubarb-lip-sync-1.13.0-linux.zip
+          mkdir -p tools/rhubarb-bin && unzip -q rhubarb.zip -d tools/rhubarb-bin
+          chmod +x tools/rhubarb-bin/rhubarb
+          tools/rhubarb-bin/rhubarb --version | head -n 1
+
+      - name: Prepare audio and timeline
+        run: |
+          mkdir -p logs
+          python3 teacher3d/prepare_audio.py teacher3d/lessons/fix_test.json 2>&1 | tee logs/prepare.log
+
+      - name: Render with Blender
+        env:
+          RHUBARB: tools/rhubarb-bin/rhubarb
+        run: |
+          set -o pipefail
+          mkdir -p out
+          tools/blender/blender -b --factory-startup \
+            --python teacher3d/lesson_render.py -- \
+            --glb assets/mike/Mikeanim.glb \
+            --timeline build/timeline.json \
+            --out out/teacher3d_test.mp4 2>&1 | tee logs/blender.log
+
+      - name: Collect logs
+        if: always()
+        run: |
+          mkdir -p out
+          cp -f logs/*.log out/ 2>/dev/null || true
+          ls -la out build 2>/dev/null || true
+
+      - name: Create release with video and logs
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="teacher3d-test-${GITHUB_RUN_ID}"
+          FILES=$(ls out/* 2>/dev/null || true)
+          if [ -z "$FILES" ]; then echo "no outputs" > out/empty.txt; FILES=out/empty.txt; fi
+          gh release create "$TAG" $FILES --title "teacher3d test ${GITHUB_RUN_ID}" \
+            --notes "Test render. Run: ${GITHUB_RUN_ID}. Not uploaded anywhere; keep until reviewed." \
+            --target "$GITHUB_SHA"
