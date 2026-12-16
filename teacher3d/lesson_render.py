@@ -1,0 +1,175 @@
+"""
+Step 2 (runs INSIDE Blender, headless):
+
+  blender -b --python lesson_render.py -- \
+      --glb /path/Mikeanim.glb --timeline build/timeline.json --out out/lesson.mp4
+
+Imports the teacher GLB, builds face + gesture controls, keys lip sync,
+expressions, blinks and breathing from the timeline, then renders an MP4.
+"""
+import json
+import math
+import random
+import sys
+import os
+
+import bpy
+from mathutils import Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from face_shapes import find_rig, face_frame, build_face_shapes
+from gestures import ensure_controls, run_action
+from lipsync import apply_cues, add_audio_to_scene
+
+EXPRESSIONS = {
+    "neutral": {},
+    "smile": {"Smile": 0.8, "Brow_Up": 0.2},
+    "happy": {"Smile": 1.0, "Brow_Up": 0.3},
+    "serious": {"Brow_Down": 0.4},
+    "frown": {"Frown": 0.7, "Brow_Down": 0.5},
+    "surprised": {"Brow_Up": 1.0},
+    "thinking": {"Brow_Down": 0.3, "Frown": 0.2},
+}
+
+
+def args():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    out = {"glb": None, "timeline": None, "out": "out/lesson.mp4"}
+    for i, a in enumerate(argv):
+        if a == "--glb":
+            out["glb"] = argv[i + 1]
+        elif a == "--timeline":
+            out["timeline"] = argv[i + 1]
+        elif a == "--out":
+            out["out"] = argv[i + 1]
+    return out
+
+
+def clear_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def import_teacher(glb_path):
+    bpy.ops.import_scene.gltf(filepath=glb_path)
+    arm, mesh = find_rig()
+    # Keep the imported Mixamo clips in bpy.data, but stop the armature playing one
+    # so our keys go into a fresh action instead of overwriting a clip.
+    if arm.animation_data:
+        arm.animation_data_clear()
+    return arm, mesh
+
+
+def key_expression(mesh, frame, name, ramp=8):
+    keys = mesh.data.shape_keys.key_blocks
+    target = EXPRESSIONS.get(name, {})
+    for shape in ("Smile", "Frown", "Brow_Up", "Brow_Down"):
+        if shape not in keys:
+            continue
+        keys[shape].value = 0.0
+        keys[shape].keyframe_insert("value", frame=frame)
+        keys[shape].value = target.get(shape, 0.0)
+        keys[shape].keyframe_insert("value", frame=frame + ramp)
+
+
+def key_blinks(mesh, start_frame, end_frame, fps, seed=7):
+    rnd = random.Random(seed)
+    blink = mesh.data.shape_keys.key_blocks["Blink"]
+    f = start_frame + rnd.randint(int(fps * 2), int(fps * 4))
+    while f < end_frame:
+        for off, val in ((0, 0.0), (3, 1.0), (6, 0.0)):
+            blink.value = val
+            blink.keyframe_insert("value", frame=f + off)
+        f += rnd.randint(int(fps * 2.5), int(fps * 5))
+
+
+def key_breathing(arm, start_frame, end_frame, fps):
+    pb = arm.pose.bones["mixamorig:Spine2"]
+    pb.rotation_mode = 'XYZ'
+    period = fps * 4  # one breath every 4 seconds
+    for f in range(start_frame, end_frame + 1, max(1, period // 8)):
+        t = (f - start_frame) / period * 2 * math.pi
+        pb.rotation_euler = (0.015 * math.sin(t), 0, 0)
+        pb.keyframe_insert("rotation_euler", frame=f)
+
+
+def add_camera(arm):
+    head, up, fwd, _ = face_frame(arm)
+    cam_data = bpy.data.cameras.new("TeacherCam")
+    cam_data.lens = 50
+    cam = bpy.data.objects.new("TeacherCam", cam_data)
+    bpy.context.scene.collection.objects.link(cam)
+    cam.location = head + fwd * 2.6 + up * -0.2
+    target = bpy.data.objects.new("CamTarget", None)
+    target.location = head + up * -0.25
+    bpy.context.scene.collection.objects.link(target)
+    con = cam.constraints.new('TRACK_TO')
+    con.target = target
+    con.track_axis = 'TRACK_NEGATIVE_Z'
+    con.up_axis = 'UP_Y'
+    bpy.context.scene.camera = cam
+
+
+def add_lights():
+    for name, loc, energy in [("Key", (2, -2, 3), 800), ("Fill", (-2, -1, 2), 300)]:
+        data = bpy.data.lights.new(name, 'AREA')
+        data.energy = energy
+        obj = bpy.data.objects.new(name, data)
+        obj.location = loc
+        bpy.context.scene.collection.objects.link(obj)
+
+
+def set_render(fps, out_path, frame_end):
+    scene = bpy.context.scene
+    scene.render.fps = fps
+    scene.frame_start = 1
+    scene.frame_end = frame_end
+    scene.render.resolution_x = 1280
+    scene.render.resolution_y = 720
+    scene.render.image_settings.file_format = 'FFMPEG'
+    scene.render.ffmpeg.format = 'MPEG4'
+    scene.render.ffmpeg.codec = 'H264'
+    scene.render.ffmpeg.audio_codec = 'AAC'
+    scene.render.filepath = os.path.abspath(out_path)
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.samples = 8
+
+
+def main():
+    a = args()
+    if not a["glb"] or not a["timeline"]:
+        raise SystemExit("Usage: -- --glb <file.glb> --timeline <timeline.json> --out <mp4>")
+    with open(a["timeline"]) as f:
+        tl = json.load(f)
+    fps = tl["fps"]
+
+    clear_scene()
+    arm, mesh = import_teacher(a["glb"])
+    build_face_shapes(arm, mesh)
+    ensure_controls(arm, mesh)
+    add_camera(arm)
+    add_lights()
+
+    last_frame = 1
+    for seg in tl["segments"]:
+        f0 = round(seg["start_sec"] * fps) + 1
+        dur_f = round(seg["duration_sec"] * fps)
+        with open(seg["cues"]) as cf:
+            apply_cues(mesh, json.load(cf), f0, fps=fps)
+        add_audio_to_scene(seg["audio"], start_frame=f0)
+        key_expression(mesh, f0, seg["expression"])
+        for act in seg["actions"]:
+            run_action(act["do"], f0 + round(act["at"] * fps), round(act["dur"] * fps))
+        last_frame = max(last_frame, f0 + dur_f)
+
+    key_blinks(mesh, 1, last_frame, fps)
+    key_breathing(arm, 1, last_frame, fps)
+    set_render(fps, a["out"], last_frame)
+
+    os.makedirs(os.path.dirname(os.path.abspath(a["out"])), exist_ok=True)
+    bpy.ops.render.render(animation=True)
+    print("Rendered:", a["out"])
+
+
+if __name__ == "__main__":
+    main()
