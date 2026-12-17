@@ -12,12 +12,12 @@ permissions:
 
 concurrency:
   group: teacher3d-test
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -68,7 +68,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p out
-          tools/blender/blender -b --factory-startup \
+          timeout 1500 tools/blender/blender -b --factory-startup \
             --python teacher3d/lesson_render.py -- \
             --glb assets/mike/Mikeanim.glb \
             --timeline build/timeline.json \
