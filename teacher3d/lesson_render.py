@@ -118,21 +118,22 @@ def add_lights():
         bpy.context.scene.collection.objects.link(obj)
 
 
-def set_render(fps, out_path, frame_end):
+def set_render(fps, out_path, frame_end, width=1280, height=720):
     scene = bpy.context.scene
     scene.render.fps = fps
     scene.frame_start = 1
     scene.frame_end = frame_end
-    scene.render.resolution_x = 1280
-    scene.render.resolution_y = 720
+    scene.render.resolution_x = width
+    scene.render.resolution_y = height
     scene.render.image_settings.file_format = 'FFMPEG'
     scene.render.ffmpeg.format = 'MPEG4'
     scene.render.ffmpeg.codec = 'H264'
     scene.render.ffmpeg.audio_codec = 'AAC'
     scene.render.filepath = os.path.abspath(out_path)
-    scene.render.engine = 'CYCLES'
-    scene.cycles.device = 'CPU'
-    scene.cycles.samples = 8
+    # Workbench: fast, works headless without a GPU (Cycles CPU timed out)
+    scene.render.engine = 'BLENDER_WORKBENCH'
+    scene.display.shading.light = 'STUDIO'
+    scene.display.shading.color_type = 'MATERIAL'
 
 
 def main():
@@ -164,7 +165,7 @@ def main():
 
     key_blinks(mesh, 1, last_frame, fps)
     key_breathing(arm, 1, last_frame, fps)
-    set_render(fps, a["out"], last_frame)
+    set_render(fps, a["out"], last_frame, tl.get("width", 1280), tl.get("height", 720))
 
     os.makedirs(os.path.dirname(os.path.abspath(a["out"])), exist_ok=True)
     bpy.ops.render.render(animation=True)
