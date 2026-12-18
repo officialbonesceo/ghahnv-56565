@@ -92,15 +92,27 @@ def key_breathing(arm, start_frame, end_frame, fps):
         pb.keyframe_insert("rotation_euler", frame=f)
 
 
-def add_camera(arm):
+def add_camera(arm, mesh):
+    import mathutils
+    # Center the camera on the character's real world bounding box, not on a bone
+    corners = [mesh.matrix_world @ mathutils.Vector(c) for c in mesh.bound_box]
+    lo = mathutils.Vector((min(c.x for c in corners), min(c.y for c in corners), min(c.z for c in corners)))
+    hi = mathutils.Vector((max(c.x for c in corners), max(c.y for c in corners), max(c.z for c in corners)))
+    center = (lo + hi) * 0.5
+    height = hi.z - lo.z
     head, up, fwd, _ = face_frame(arm)
     cam_data = bpy.data.cameras.new("TeacherCam")
     cam_data.lens = 50
     cam = bpy.data.objects.new("TeacherCam", cam_data)
     bpy.context.scene.collection.objects.link(cam)
-    cam.location = head + fwd * 2.6 + up * -0.2
+    # Distance so the full body plus margin fits the frame height (Z is up in Blender)
+    import math
+    vfov = 2 * math.atan((cam_data.sensor_width * 9 / 16) / (2 * cam_data.lens))
+    dist = (height * 1.25) / (2 * math.tan(vfov / 2))
+    cam.location = mathutils.Vector((center.x, center.y, center.z)) + fwd * dist
+    cam.location.z = center.z
     target = bpy.data.objects.new("CamTarget", None)
-    target.location = head + up * -0.25
+    target.location = center
     bpy.context.scene.collection.objects.link(target)
     con = cam.constraints.new('TRACK_TO')
     con.target = target
@@ -133,7 +145,7 @@ def set_render(fps, out_path, frame_end, width=1280, height=720):
     # Workbench: fast, works headless without a GPU (Cycles CPU timed out)
     scene.render.engine = 'BLENDER_WORKBENCH'
     scene.display.shading.light = 'STUDIO'
-    scene.display.shading.color_type = 'MATERIAL'
+    scene.display.shading.color_type = 'TEXTURE'
 
 
 def main():
@@ -148,7 +160,7 @@ def main():
     arm, mesh = import_teacher(a["glb"])
     build_face_shapes(arm, mesh)
     ensure_controls(arm, mesh)
-    add_camera(arm)
+    add_camera(arm, mesh)
     add_lights()
 
     last_frame = 1

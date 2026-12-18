@@ -61,8 +61,9 @@ def ensure_controls(arm, mesh):
         # Stand the board up and face it toward the teacher
         board.rotation_euler = (1.5708, 0, 0)
         board.scale = (0.9, 0.9, 0.9)
-    board.location = (ax["head"] + ax["fwd"] * 0.55
-                      + ax["char_right"] * 0.35 + ax["up"] * -0.2)
+    # Board sits beside the teacher (not between teacher and camera) so it never blocks the view
+    board.location = (ax["head"] + ax["fwd"] * 0.35
+                      + ax["char_right"] * 0.75 + ax["up"] * -0.1)
 
     look = _empty("LookTarget", coll)
     look.location = ax["head"] + ax["fwd"] * 2.0
