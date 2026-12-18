@@ -30,7 +30,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg xz-utils unzip libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1
+          sudo apt-get install -y ffmpeg xz-utils unzip libegl1 libgl1 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libice6 libxext6
           pip install edge-tts
 
       - name: Install Blender 4.2
