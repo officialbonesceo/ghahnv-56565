@@ -37,6 +37,7 @@ def main(lesson_path, build_dir="build"):
 
     timeline = {"title": lesson.get("title", "Lesson"), "fps": fps,
                 "width": lesson.get("width", 1280), "height": lesson.get("height", 720),
+                "board_text": lesson.get("board_text", lesson.get("title", "")),
                 "segments": []}
     start_sec = 0.0
 

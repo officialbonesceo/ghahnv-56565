@@ -1,0 +1,17 @@
+{
+  "title": "Teacher3D fix test",
+  "board_text": "KEY IDEA",
+  "fps": 24,
+  "width": 854,
+  "height": 480,
+  "voice": "en-US-GuyNeural",
+  "segments": [
+    {"id": "s1_intro", "text": "Hi class. Let us test the teacher.", "expression": "smile", "actions": [{"at": 0.2, "do": "open_arms", "dur": 1.2}]},
+    {"id": "s2_left", "text": "Look to the left.", "expression": "surprised", "actions": [{"at": 0.2, "do": "point_left", "dur": 1.2}]},
+    {"id": "s3_right", "text": "Now look to the right.", "expression": "neutral", "actions": [{"at": 0.2, "do": "point_right", "dur": 1.2}]},
+    {"id": "s4_board", "text": "Everything is on the board.", "expression": "serious", "actions": [{"at": 0.2, "do": "point_board", "dur": 1.2}]},
+    {"id": "s5_write", "text": "I will write the key idea.", "expression": "thinking", "actions": [{"at": 0.0, "do": "write_board", "dur": 2.5}]},
+    {"id": "s6_explain", "text": "Explain it with both hands.", "expression": "smile", "actions": [{"at": 0.0, "do": "explain_hands", "dur": 2.0}]},
+    {"id": "s7_think", "text": "Think about it. Thank you.", "expression": "thinking", "actions": [{"at": 0.2, "do": "think", "dur": 1.2}]}
+  ]
+}
