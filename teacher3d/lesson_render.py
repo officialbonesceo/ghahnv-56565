@@ -92,6 +92,27 @@ def key_breathing(arm, start_frame, end_frame, fps):
         pb.keyframe_insert("rotation_euler", frame=f)
 
 
+def key_idle_legs(arm, start_frame, end_frame, fps):
+    """Gentle weight shift: hips sway, legs alternate, knees soften. Keeps legs alive."""
+    period = fps * 3
+    bones = {
+        "mixamorig:Hips": lambda t: (0, 0, 0.02 * math.sin(t)),
+        "mixamorig:LeftUpLeg": lambda t: (0.03 * math.sin(t), 0, 0),
+        "mixamorig:RightUpLeg": lambda t: (-0.03 * math.sin(t), 0, 0),
+        "mixamorig:LeftLeg": lambda t: (0.02 * (1 + math.sin(t)), 0, 0),
+        "mixamorig:RightLeg": lambda t: (0.02 * (1 - math.sin(t)), 0, 0),
+    }
+    for name, fn in bones.items():
+        if name not in arm.pose.bones:
+            continue
+        pb = arm.pose.bones[name]
+        pb.rotation_mode = 'XYZ'
+        for f in range(start_frame, end_frame + 1, max(1, period // 8)):
+            t = (f - start_frame) / period * 2 * math.pi
+            pb.rotation_euler = fn(t)
+            pb.keyframe_insert("rotation_euler", frame=f)
+
+
 def add_camera(arm, mesh):
     import mathutils
     # Center the camera on the character's real world bounding box, not on a bone
@@ -100,7 +121,8 @@ def add_camera(arm, mesh):
     hi = mathutils.Vector((max(c.x for c in corners), max(c.y for c in corners), max(c.z for c in corners)))
     head, up, fwd, _ = face_frame(arm)
     # Upper-body shot: frame chest-up so the face and expressions are readable
-    center = mathutils.Vector((head.x, head.y, head.z - 0.2))
+    # Horizontal center from the character's real bounding box (the bone position is off to one side)
+    center = mathutils.Vector(((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5, head.z - 0.3))
     cam_data = bpy.data.cameras.new("TeacherCam")
     cam_data.lens = 50
     cam = bpy.data.objects.new("TeacherCam", cam_data)
@@ -108,7 +130,7 @@ def add_camera(arm, mesh):
     # Distance so the full body plus margin fits the frame height (Z is up in Blender)
     import math
     vfov = 2 * math.atan((cam_data.sensor_width * 9 / 16) / (2 * cam_data.lens))
-    dist = 3.5
+    dist = 4.2
     cam.location = mathutils.Vector((center.x, center.y, center.z)) + fwd * dist
     cam.location.z = center.z
     target = bpy.data.objects.new("CamTarget", None)
@@ -177,6 +199,7 @@ def main():
 
     key_blinks(mesh, 1, last_frame, fps)
     key_breathing(arm, 1, last_frame, fps)
+    key_idle_legs(arm, 1, last_frame, fps)
     set_render(fps, a["out"], last_frame, tl.get("width", 1280), tl.get("height", 720))
 
     os.makedirs(os.path.dirname(os.path.abspath(a["out"])), exist_ok=True)
