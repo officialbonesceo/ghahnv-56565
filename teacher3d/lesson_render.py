@@ -98,9 +98,9 @@ def add_camera(arm, mesh):
     corners = [mesh.matrix_world @ mathutils.Vector(c) for c in mesh.bound_box]
     lo = mathutils.Vector((min(c.x for c in corners), min(c.y for c in corners), min(c.z for c in corners)))
     hi = mathutils.Vector((max(c.x for c in corners), max(c.y for c in corners), max(c.z for c in corners)))
-    center = (lo + hi) * 0.5
-    height = hi.z - lo.z
     head, up, fwd, _ = face_frame(arm)
+    # Upper-body shot: frame chest-up so the face and expressions are readable
+    center = mathutils.Vector((head.x, head.y, head.z - 0.2))
     cam_data = bpy.data.cameras.new("TeacherCam")
     cam_data.lens = 50
     cam = bpy.data.objects.new("TeacherCam", cam_data)
@@ -108,7 +108,7 @@ def add_camera(arm, mesh):
     # Distance so the full body plus margin fits the frame height (Z is up in Blender)
     import math
     vfov = 2 * math.atan((cam_data.sensor_width * 9 / 16) / (2 * cam_data.lens))
-    dist = (height * 1.25) / (2 * math.tan(vfov / 2))
+    dist = 3.5
     cam.location = mathutils.Vector((center.x, center.y, center.z)) + fwd * dist
     cam.location.z = center.z
     target = bpy.data.objects.new("CamTarget", None)

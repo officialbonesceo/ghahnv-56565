@@ -107,10 +107,9 @@ def _ik_on(arm, side, frame, influence):
 
 
 def _look(arm, frame, influence):
-    head_pb = arm.pose.bones["mixamorig:Head"]
-    dt = next(c for c in head_pb.constraints if c.type == 'DAMPED_TRACK')
-    dt.influence = influence
-    dt.keyframe_insert(data_path="influence", frame=frame)
+    # Head-turn disabled: the Damped Track aimed the head's top bone axis, so the
+    # head twisted and showed the back of the hair. The teacher now always faces camera.
+    return
 
 
 def _hold_hand(arm, side, frame, pos, obj_target):

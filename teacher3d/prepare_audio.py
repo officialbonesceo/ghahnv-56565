@@ -35,7 +35,9 @@ def main(lesson_path, build_dir="build"):
     voice = lesson.get("voice", "en-US-GuyNeural")
     os.makedirs(build_dir, exist_ok=True)
 
-    timeline = {"title": lesson.get("title", "Lesson"), "fps": fps, "segments": []}
+    timeline = {"title": lesson.get("title", "Lesson"), "fps": fps,
+                "width": lesson.get("width", 1280), "height": lesson.get("height", 720),
+                "segments": []}
     start_sec = 0.0
 
     for seg in lesson["segments"]:
