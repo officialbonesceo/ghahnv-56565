@@ -79,13 +79,13 @@ def make_shape(mesh, name, centers, displace):
 def build_face_shapes(arm, mesh):
     head, up, fwd, right = face_frame(arm)
 
-    mouth = head + up * -0.03 + fwd * 0.10
+    mouth = head + up * 0.10 + fwd * 0.10
     mouth_L = mouth + right * 0.03
     mouth_R = mouth - right * 0.03
     lower_face = mouth + up * -0.03
-    brow = head + up * 0.075 + fwd * 0.10
-    eye_L = head + up * 0.04 + fwd * 0.10 + right * 0.035
-    eye_R = head + up * 0.04 + fwd * 0.10 - right * 0.035
+    brow = head + up * 0.25 + fwd * 0.10
+    eye_L = head + up * 0.20 + fwd * 0.10 + right * 0.035
+    eye_R = head + up * 0.20 + fwd * 0.10 - right * 0.035
 
     def side_of(co, center):
         return 1.0 if (co - center).dot(right) >= 0 else -1.0

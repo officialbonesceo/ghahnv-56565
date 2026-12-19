@@ -113,6 +113,21 @@ def key_idle_legs(arm, start_frame, end_frame, fps):
             pb.keyframe_insert("rotation_euler", frame=f)
 
 
+def solid_material(name, rgb):
+    """Material whose colour comes from a solid image, so Workbench TEXTURE mode shows it."""
+    img = bpy.data.images.new(name + "_img", 4, 4)
+    img.pixels = [c for _ in range(16) for c in (rgb[0], rgb[1], rgb[2], 1.0)]
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    nt.links.new(tex.outputs["Color"], nt.nodes["Principled BSDF"].inputs["Base Color"])
+    nt.nodes.active = tex
+    mat.diffuse_color = (rgb[0], rgb[1], rgb[2], 1.0)
+    return mat
+
+
 def style_board(text):
     """Black board, white text, fully on screen. Call before the segment loop."""
     import mathutils
@@ -125,13 +140,11 @@ def style_board(text):
     board.location = arm_head + fwd * 0.3 + right * 0.6 + mathutils.Vector((0, 0, -0.1))
     board.scale = (0.9, 0.9, 0.9)
     # Black board material
-    bmat = bpy.data.materials.new("BoardBlack")
-    bmat.diffuse_color = (0.01, 0.01, 0.01, 1.0)
+    bmat = solid_material("BoardBlack", (0.01, 0.01, 0.01))
     board.data.materials.clear()
     board.data.materials.append(bmat)
     # White text on the board face
-    wmat = bpy.data.materials.new("BoardWhite")
-    wmat.diffuse_color = (1.0, 1.0, 1.0, 1.0)
+    wmat = solid_material("BoardWhite", (1.0, 1.0, 1.0))
     curve = bpy.data.curves.new("BoardText", 'FONT')
     curve.body = text
     curve.size = 0.07
