@@ -113,6 +113,60 @@ def key_idle_legs(arm, start_frame, end_frame, fps):
             pb.keyframe_insert("rotation_euler", frame=f)
 
 
+def style_board(text):
+    """Black board, white text, fully on screen. Call before the segment loop."""
+    import mathutils
+    board = bpy.data.objects.get("TeacherBoard")
+    if board is None:
+        return
+    # Move the board to the side so it stays inside the frame
+    arm_head, up, fwd, _ = face_frame(bpy.data.objects.get("Armature") or next(o for o in bpy.data.objects if o.type == 'ARMATURE'))
+    right = up.cross(fwd).normalized() * -1  # character right (see face_shapes note)
+    board.location = arm_head + fwd * 0.3 + right * 0.6 + mathutils.Vector((0, 0, -0.1))
+    board.scale = (0.9, 0.9, 0.9)
+    # Black board material
+    bmat = bpy.data.materials.new("BoardBlack")
+    bmat.diffuse_color = (0.01, 0.01, 0.01, 1.0)
+    board.data.materials.clear()
+    board.data.materials.append(bmat)
+    # White text on the board face
+    wmat = bpy.data.materials.new("BoardWhite")
+    wmat.diffuse_color = (1.0, 1.0, 1.0, 1.0)
+    curve = bpy.data.curves.new("BoardText", 'FONT')
+    curve.body = text
+    curve.size = 0.07
+    curve.align_x = 'CENTER'
+    curve.materials.append(wmat)
+    tobj = bpy.data.objects.new("BoardText", curve)
+    tobj.parent = board
+    tobj.location = (0.0, 0.0, 0.01)
+    bpy.context.scene.collection.objects.link(tobj)
+
+
+def animate_board_and_camera(arm, fps, last_frame, dolly_m=1.2):
+    """Board pops in at start and out near the end. Camera slowly backs away (dolly out)."""
+    board = bpy.data.objects.get("TeacherBoard")
+    if board is not None:
+        full = board.scale.copy()
+        zero = (0.001, 0.001, 0.001)
+        exit_f = max(2, last_frame - 2 * fps)
+        board.scale = zero
+        board.keyframe_insert("scale", frame=1)
+        board.scale = full
+        board.keyframe_insert("scale", frame=12)
+        board.keyframe_insert("scale", frame=exit_f)
+        board.scale = zero
+        board.keyframe_insert("scale", frame=exit_f + 12)
+        board.scale = full
+    cam = bpy.context.scene.camera
+    head, up, fwd, _ = face_frame(arm)
+    start = cam.location.copy()
+    cam.location = start
+    cam.keyframe_insert("location", frame=1)
+    cam.location = start + fwd * dolly_m
+    cam.keyframe_insert("location", frame=last_frame)
+
+
 def add_camera(arm, mesh):
     import mathutils
     # Center the camera on the character's real world bounding box, not on a bone
@@ -183,6 +237,7 @@ def main():
     build_face_shapes(arm, mesh)
     ensure_controls(arm, mesh)
     add_camera(arm, mesh)
+    style_board(tl.get("board_text", tl.get("title", "")))
     add_lights()
 
     last_frame = 1
@@ -198,8 +253,8 @@ def main():
         last_frame = max(last_frame, f0 + dur_f)
 
     key_blinks(mesh, 1, last_frame, fps)
-    key_breathing(arm, 1, last_frame, fps)
     key_idle_legs(arm, 1, last_frame, fps)
+    animate_board_and_camera(arm, fps, last_frame)
     set_render(fps, a["out"], last_frame, tl.get("width", 1280), tl.get("height", 720))
 
     os.makedirs(os.path.dirname(os.path.abspath(a["out"])), exist_ok=True)
