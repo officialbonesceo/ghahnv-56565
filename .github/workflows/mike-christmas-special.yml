@@ -39,7 +39,7 @@ jobs:
         run: |
           mkdir -p content/christmas-2026/out
           test -f content/christmas-2026/scripts/make_christmas_video.py
-          cat > content/christmas-2026/DESCRIPTION.md << 'EOF'
+          cat > content/christmas-2026/DESCRIPTION.md << 'EOD'
 # Mike — Merry Christmas 2026 (Block Buddy special)
 
 ## Caption
@@ -50,10 +50,12 @@ I know I have not been posting for a while — I have been getting some big upda
 
 Wishing you and your family a warm, joyful Christmas. You are the best. See you real soon!
 
+— Mike the Tutor
+
 ## Hashtags
 
-#MerryChristmas #Christmas2026 #HappyHolidays #Mike #Edutainment #StudentContent #BlockBuddy #ThankYou #ComingSoon #Nigeria #LearnWithMike
-EOF
+#MerryChristmas #Christmas2026 #HappyHolidays #Mike #MikeTheTutor #TheTutor #BlockBuddy #Edutainment #StudentContent #ThankYou #ComingSoon #Nigeria #LearnWithMike #AITutor
+EOD
 
       - name: Build video
         env:
@@ -62,7 +64,7 @@ EOF
           python3 content/christmas-2026/scripts/make_christmas_video.py
           ls -lh content/christmas-2026/out/
           test -f content/christmas-2026/out/mike_christmas_talk.mp4
-          echo "VIDEO_OK"
+          echo VIDEO_OK
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -75,8 +77,6 @@ EOF
           if-no-files-found: error
           retention-days: 14
 
-      # Release often 403s with default GITHUB_TOKEN on this repo.
-      # Artifact is the reliable download path. Keep release best-effort.
       - name: Create review release (optional)
         continue-on-error: true
         env:
@@ -86,16 +86,11 @@ EOF
           FILES="content/christmas-2026/out/mike_christmas_talk.mp4"
           [ -f content/christmas-2026/out/voice.wav ] && FILES="$FILES content/christmas-2026/out/voice.wav"
           [ -f content/christmas-2026/DESCRIPTION.md ] && FILES="$FILES content/christmas-2026/DESCRIPTION.md"
-          NOTES="Mike Christmas 2026 special (Block Buddy style). Built on Actions.
+          NOTES="Mike Christmas 2026 special (Block Buddy). Built on Actions.
           Note: ${{ github.event.inputs.note }}
-          Review only — download artifact or release, post if good, delete if not.
+          Review only — download artifact, post if good, delete if not.
           Does not touch production pipelines."
-          if gh release create "$TAG" $FILES \
+          gh release create "$TAG" $FILES \
             --title "Christmas 2026 ${{ github.run_id }}" \
             --notes "$NOTES" \
-            --target "$GITHUB_SHA"; then
-            echo "Release: https://github.com/${{ github.repository }}/releases/tag/$TAG"
-          else
-            echo "Release create failed (token permissions). Use the Artifacts tab to download the video."
-            exit 0
-          fi
+            --target "$GITHUB_SHA" || echo "Release skipped (token limit). Use Artifacts tab."

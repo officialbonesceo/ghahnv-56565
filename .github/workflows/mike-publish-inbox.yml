@@ -1,0 +1,83 @@
+name: mike-publish-inbox
+
+# Drop a video + DESCRIPTION.md into content/publish-inbox/<slug>/ then Run workflow.
+# Creates a review release + artifact. Does NOT auto-post to socials (safe review first).
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: "Folder under content/publish-inbox/ (e.g. christmas-2026)"
+        required: true
+        default: "christmas-2026"
+      note:
+        description: "Optional note"
+        required: false
+        default: "review"
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: mike-publish-inbox
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate package
+        id: pack
+        run: |
+          SLUG="${{ github.event.inputs.slug }}"
+          DIR="content/publish-inbox/${SLUG}"
+          echo "Looking in $DIR"
+          ls -la "$DIR" || { echo "Folder missing: $DIR"; exit 1; }
+          VIDEO=$(find "$DIR" -maxdepth 2 -type f \( -iname '*.mp4' -o -iname '*.mov' \) | head -1)
+          DESC=$(find "$DIR" -maxdepth 2 -type f \( -iname 'DESCRIPTION.md' -o -iname 'description.md' -o -iname 'CAPTION.md' \) | head -1)
+          test -n "$VIDEO" || { echo "No video found in $DIR"; exit 1; }
+          test -n "$DESC" || { echo "No DESCRIPTION.md found in $DIR"; exit 1; }
+          echo "video=$VIDEO" >> $GITHUB_OUTPUT
+          echo "desc=$DESC" >> $GITHUB_OUTPUT
+          echo "Found video: $VIDEO"
+          echo "Found desc: $DESC"
+          ls -lh "$VIDEO" "$DESC"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: publish-${{ github.event.inputs.slug }}
+          path: |
+            ${{ steps.pack.outputs.video }}
+            ${{ steps.pack.outputs.desc }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Create review release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SLUG="${{ github.event.inputs.slug }}"
+          TAG="publish-${SLUG}-${{ github.run_id }}"
+          NOTES="Mike publish package: ${SLUG}
+          Note: ${{ github.event.inputs.note }}
+          Review the artifact/release. If good, post manually to socials.
+          Does not auto-post."
+          gh release create "$TAG" \
+            "${{ steps.pack.outputs.video }}" \
+            "${{ steps.pack.outputs.desc }}" \
+            --title "Publish ${SLUG} ${{ github.run_id }}" \
+            --notes "$NOTES" \
+            --target "$GITHUB_SHA" || echo "Release optional — use Artifacts."
+
+      - name: Summary
+        run: |
+          echo "## Publish package ready" >> $GITHUB_STEP_SUMMARY
+          echo "- Slug: \`${{ github.event.inputs.slug }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Video: \`${{ steps.pack.outputs.video }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Desc: \`${{ steps.pack.outputs.desc }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Download from Artifacts or Releases, review, then post." >> $GITHUB_STEP_SUMMARY
