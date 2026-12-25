@@ -1,13 +1,13 @@
 name: mike-christmas-special
 
-# Isolated Christmas 2026 pack — does NOT touch production 3D/2D pipelines.
+# Builds the Christmas video on Actions. Does NOT touch production 3D/2D pipelines.
 on:
   workflow_dispatch:
     inputs:
       note:
         description: "Optional review note"
         required: false
-        default: "review"
+        default: "build"
 
 permissions:
   contents: write
@@ -17,36 +17,79 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish-pack:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
-      - name: List pack
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
         run: |
-          mkdir -p content/christmas-2026
-          ls -la content/christmas-2026/ || true
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          pip install --quiet pillow numpy edge-tts
+
+      - name: Decode assets
+        run: |
+          mkdir -p content/christmas-2026/assets
+          for f in content/christmas-2026/assets_b64/*.b64; do
+            [ -f "$f" ] || continue
+            name=$(basename "$f" .b64)
+            base64 -d "$f" > "content/christmas-2026/assets/$name"
+            echo "decoded $name"
+          done
+          ls -lh content/christmas-2026/assets/
+
+      - name: Build video
+        env:
+          OUT_DIR: content/christmas-2026/out
+        run: |
+          mkdir -p content/christmas-2026/out
+          cp content/christmas-2026/scripts/make_christmas_video.py /tmp/make_christmas_video.py
+          python3 << 'PY'
+          from pathlib import Path
+          p = Path("/tmp/make_christmas_video.py")
+          t = p.read_text()
+          t = t.replace(
+              'ROOT = Path(__file__).resolve().parents[1]',
+              'ROOT = Path("content/christmas-2026")',
+          )
+          p.write_text(t)
+          PY
+          python3 /tmp/make_christmas_video.py
+          ls -lh content/christmas-2026/out/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mike-christmas-2026
+          path: |
+            content/christmas-2026/out/mike_christmas_talk.mp4
+            content/christmas-2026/DESCRIPTION.md
+            content/christmas-2026/out/voice.wav
+          if-no-files-found: error
 
       - name: Create review release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="christmas-2026-review-${GITHUB_RUN_ID}"
+          TAG="christmas-2026-${GITHUB_RUN_ID}"
           FILES=""
-          for f in content/christmas-2026/DESCRIPTION.md content/christmas-2026/README.md content/christmas-2026/VIDEO_NOTE.md content/christmas-2026/mike_christmas_talk.mp4 content/christmas-2026/voice.wav content/christmas-2026/xmas_mike_char.png; do
-            if [ -f "$f" ]; then FILES="$FILES $f"; fi
+          for f in content/christmas-2026/out/mike_christmas_talk.mp4 content/christmas-2026/DESCRIPTION.md content/christmas-2026/out/voice.wav; do
+            [ -f "$f" ] && FILES="$FILES $f"
           done
           FILES=$(echo $FILES | xargs)
-          if [ -z "$FILES" ]; then
-            echo "No pack files yet"
-            exit 1
-          fi
-          NOTES="Mike Christmas 2026 special (Block Buddy). Review only.
+          NOTES="Mike Christmas 2026 (Block Buddy). Built on Actions.
           Note: ${{ github.event.inputs.note }}
-          Does not touch production workflows."
+          Review only — post if good, delete release if not.
+          Does not touch production pipelines."
           gh release create "$TAG" $FILES \
-            --title "Christmas 2026 review ${GITHUB_RUN_ID}" \
+            --title "Christmas 2026 ${GITHUB_RUN_ID}" \
             --notes "$NOTES" \
             --target "$GITHUB_SHA"
-          echo "Release: $TAG"
+          echo "Release: https://github.com/${{ github.repository }}/releases/tag/$TAG"
