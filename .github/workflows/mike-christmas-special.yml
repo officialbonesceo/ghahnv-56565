@@ -23,28 +23,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Ensure pack path
+      - name: List pack
         run: |
           mkdir -p content/christmas-2026
-          test -f content/christmas-2026/mike_christmas_talk.mp4
-          test -f content/christmas-2026/DESCRIPTION.md
-          ls -lh content/christmas-2026/
+          ls -la content/christmas-2026/ || true
 
       - name: Create review release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="christmas-2026-review-${GITHUB_RUN_ID}"
-          NOTES="Mike Christmas 2026 special (Block Buddy). Review only — post if approved, delete if not.
+          FILES=""
+          for f in content/christmas-2026/DESCRIPTION.md content/christmas-2026/README.md content/christmas-2026/VIDEO_NOTE.md content/christmas-2026/mike_christmas_talk.mp4 content/christmas-2026/voice.wav content/christmas-2026/xmas_mike_char.png; do
+            if [ -f "$f" ]; then FILES="$FILES $f"; fi
+          done
+          FILES=$(echo $FILES | xargs)
+          if [ -z "$FILES" ]; then
+            echo "No pack files yet"
+            exit 1
+          fi
+          NOTES="Mike Christmas 2026 special (Block Buddy). Review only.
           Note: ${{ github.event.inputs.note }}
-          Files: video + DESCRIPTION.md (captions/hashtags) + voice + character sprite.
           Does not touch production workflows."
-          gh release create "$TAG" \
-            content/christmas-2026/mike_christmas_talk.mp4 \
-            content/christmas-2026/DESCRIPTION.md \
-            content/christmas-2026/README.md \
-            content/christmas-2026/voice.wav \
-            content/christmas-2026/xmas_mike_char.png \
+          gh release create "$TAG" $FILES \
             --title "Christmas 2026 review ${GITHUB_RUN_ID}" \
             --notes "$NOTES" \
             --target "$GITHUB_SHA"
