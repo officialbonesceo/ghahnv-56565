@@ -1,1 +1,94 @@
-PLACEHOLDER
+name: mike-christmas-special
+
+# Isolated Christmas 2026 video build. Does NOT touch production 3D/2D pipelines.
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: "Optional review note"
+        required: false
+        default: "build"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mike-christmas-special
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          pip install --quiet pillow edge-tts
+
+      - name: Write generator from repo script
+        run: |
+          mkdir -p content/christmas-2026/out
+          test -f content/christmas-2026/scripts/make_christmas_video.py
+          ls -la content/christmas-2026/scripts/
+          cat > content/christmas-2026/DESCRIPTION.md << 'EOF'
+# Mike — Merry Christmas 2026 (Block Buddy special)
+
+## Caption
+
+Merry Christmas from Mike! 🎄
+
+I know I have not been posting for a while — I have been getting some big updates and I am almost ready. Thank you so much for sticking with me and for all the love. I will be back very soon with fresh lessons and more fun.
+
+Wishing you and your family a warm, joyful Christmas. You are the best. See you real soon!
+
+## Hashtags
+
+#MerryChristmas #Christmas2026 #HappyHolidays #Mike #Edutainment #StudentContent #BlockBuddy #ThankYou #ComingSoon #Nigeria #LearnWithMike
+EOF
+
+      - name: Build video
+        env:
+          OUT_DIR: content/christmas-2026/out
+        run: |
+          python3 content/christmas-2026/scripts/make_christmas_video.py
+          ls -lh content/christmas-2026/out/
+          test -f content/christmas-2026/out/mike_christmas_talk.mp4
+          echo "VIDEO_OK"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mike-christmas-2026
+          path: |
+            content/christmas-2026/out/mike_christmas_talk.mp4
+            content/christmas-2026/out/voice.wav
+            content/christmas-2026/DESCRIPTION.md
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Create review release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="christmas-2026-${{ github.run_id }}"
+          FILES="content/christmas-2026/out/mike_christmas_talk.mp4"
+          [ -f content/christmas-2026/out/voice.wav ] && FILES="$FILES content/christmas-2026/out/voice.wav"
+          [ -f content/christmas-2026/DESCRIPTION.md ] && FILES="$FILES content/christmas-2026/DESCRIPTION.md"
+          NOTES="Mike Christmas 2026 special (Block Buddy style). Built on Actions.
+          Note: ${{ github.event.inputs.note }}
+          Review only — download, watch, post if good, delete release if not.
+          Does not touch production pipelines."
+          gh release create "$TAG" $FILES \
+            --title "Christmas 2026 ${{ github.run_id }}" \
+            --notes "$NOTES" \
+            --target "$GITHUB_SHA"
+          echo "Release: https://github.com/${{ github.repository }}/releases/tag/$TAG"
