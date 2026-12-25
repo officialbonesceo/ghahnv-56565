@@ -34,22 +34,15 @@ jobs:
           sudo apt-get install -y ffmpeg fonts-dejavu-core
           pip install --quiet pillow edge-tts
 
-      - name: Write generator from repo script
-        run: |
-          mkdir -p content/christmas-2026/out
-          if [ -f content/christmas-2026/scripts/make_christmas_video.py ]; then
-            cp content/christmas-2026/scripts/make_christmas_video.py /tmp/make_christmas_video.py
-          else
-            echo "Script missing — commit content/christmas-2026/scripts/make_christmas_video.py"
-            exit 1
-          fi
-
       - name: Build video
         env:
           OUT_DIR: content/christmas-2026/out
         run: |
-          python3 /tmp/make_christmas_video.py
+          mkdir -p content/christmas-2026/out
+          test -f content/christmas-2026/scripts/make_christmas_video.py
+          python3 content/christmas-2026/scripts/make_christmas_video.py
           ls -lh content/christmas-2026/out/
+          test -f content/christmas-2026/out/mike_christmas_talk.mp4
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -57,20 +50,18 @@ jobs:
           name: mike-christmas-2026
           path: |
             content/christmas-2026/out/mike_christmas_talk.mp4
-            content/christmas-2026/DESCRIPTION.md
             content/christmas-2026/out/voice.wav
-          if-no-files-found: error
+            content/christmas-2026/DESCRIPTION.md
+          if-no-files-found: warn
 
       - name: Create review release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="christmas-2026-${{ github.run_id }}"
-          FILES=""
-          for f in content/christmas-2026/out/mike_christmas_talk.mp4 content/christmas-2026/DESCRIPTION.md content/christmas-2026/out/voice.wav; do
-            [ -f "$f" ] && FILES="$FILES $f"
-          done
-          FILES=$(echo $FILES | xargs)
+          FILES="content/christmas-2026/out/mike_christmas_talk.mp4"
+          [ -f content/christmas-2026/out/voice.wav ] && FILES="$FILES content/christmas-2026/out/voice.wav"
+          [ -f content/christmas-2026/DESCRIPTION.md ] && FILES="$FILES content/christmas-2026/DESCRIPTION.md"
           NOTES="Mike Christmas 2026 special. Built on Actions.
           Note: ${{ github.event.inputs.note }}
           Review only — post if good, delete if not.
