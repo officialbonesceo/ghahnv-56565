@@ -1,0 +1,51 @@
+name: mike-christmas-special
+
+# Isolated Christmas 2026 pack — does NOT touch production 3D/2D pipelines.
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: "Optional review note"
+        required: false
+        default: "review"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mike-christmas-special
+  cancel-in-progress: false
+
+jobs:
+  publish-pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure pack path
+        run: |
+          mkdir -p content/christmas-2026
+          test -f content/christmas-2026/mike_christmas_talk.mp4
+          test -f content/christmas-2026/DESCRIPTION.md
+          ls -lh content/christmas-2026/
+
+      - name: Create review release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="christmas-2026-review-${GITHUB_RUN_ID}"
+          NOTES="Mike Christmas 2026 special (Block Buddy). Review only — post if approved, delete if not.
+          Note: ${{ github.event.inputs.note }}
+          Files: video + DESCRIPTION.md (captions/hashtags) + voice + character sprite.
+          Does not touch production workflows."
+          gh release create "$TAG" \
+            content/christmas-2026/mike_christmas_talk.mp4 \
+            content/christmas-2026/DESCRIPTION.md \
+            content/christmas-2026/README.md \
+            content/christmas-2026/voice.wav \
+            content/christmas-2026/xmas_mike_char.png \
+            --title "Christmas 2026 review ${GITHUB_RUN_ID}" \
+            --notes "$NOTES" \
+            --target "$GITHUB_SHA"
+          echo "Release: $TAG"
