@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-contained Mike Christmas video for GitHub Actions. No external assets."""
+"""Self-contained Block-Buddy style Mike Christmas video. Lipsync + gestures. No external assets."""
 from __future__ import annotations
 import math, os, random, subprocess
 from pathlib import Path
@@ -37,13 +37,8 @@ def run(cmd):
 def make_voice(path: Path):
     path.parent.mkdir(parents=True, exist_ok=True)
     raw = path.with_suffix(".mp3")
-    run([
-        "python3", "-m", "edge_tts",
-        "--voice", "en-US-AnaNeural",
-        "--rate=+12%", "--pitch=+6Hz",
-        "--text", SCRIPT,
-        "--write-media", str(raw),
-    ])
+    run(["python3", "-m", "edge_tts", "--voice", "en-US-AnaNeural", "--rate=+12%", "--pitch=+6Hz",
+         "--text", SCRIPT, "--write-media", str(raw)])
     run(["ffmpeg", "-y", "-i", str(raw), "-af", "asetrate=24000*1.06,aresample=24000", str(path)])
 
 
@@ -57,79 +52,83 @@ def font(size):
     return ImageFont.load_default()
 
 
-def draw_mike(arm_up=True, mouth_open=0.0) -> Image.Image:
-    """Block-Buddy style Mike: bright yellow hoodie, clear skin face, wave."""
+def draw_mike(mouth=0.0, arm_pose="wave", lean=0):
     s = 512
     im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    # legs
-    d.rounded_rectangle([190, 360, 250, 470], radius=12, fill=(55, 65, 100, 255))
-    d.rounded_rectangle([270, 360, 330, 470], radius=12, fill=(55, 65, 100, 255))
-    # shoes
-    d.rounded_rectangle([175, 455, 255, 490], radius=10, fill=(25, 25, 30, 255))
-    d.rounded_rectangle([265, 455, 345, 490], radius=10, fill=(25, 25, 30, 255))
-    # body / hoodie (bright Mike yellow)
-    d.rounded_rectangle([160, 210, 360, 380], radius=28, fill=(255, 205, 45, 255))
-    d.rounded_rectangle([210, 300, 310, 355], radius=10, fill=(245, 185, 35, 255))
-    d.arc([170, 195, 350, 280], 200, 340, fill=(230, 175, 35, 255), width=8)
-    # head — lighter skin so it never looks black
-    skin = (235, 185, 140, 255)
-    d.rounded_rectangle([195, 70, 330, 220], radius=32, fill=skin)
-    # hair
-    d.rounded_rectangle([185, 50, 340, 105], radius=18, fill=(55, 35, 22, 255))
-    d.rectangle([305, 85, 348, 145], fill=(55, 35, 22, 255))
-    # eyes (clear)
-    d.ellipse([220, 115, 248, 145], fill=(25, 18, 12, 255))
-    d.ellipse([278, 115, 306, 145], fill=(25, 18, 12, 255))
-    d.ellipse([228, 122, 240, 134], fill=(255, 255, 255, 255))
-    d.ellipse([286, 122, 298, 134], fill=(255, 255, 255, 255))
-    # brows
-    d.arc([218, 105, 250, 125], 200, 340, fill=(40, 25, 15, 255), width=3)
-    d.arc([276, 105, 308, 125], 200, 340, fill=(40, 25, 15, 255), width=3)
-    # mouth (talk open)
-    my = 165
-    if mouth_open > 0.35:
-        d.ellipse([240, my, 290, my + 22], fill=(120, 50, 45, 255))
-        d.ellipse([248, my + 4, 282, my + 16], fill=(80, 30, 30, 255))
+    ox = int(lean * 12)
+    hoodie = (255, 205, 40, 255)
+    hoodie_d = (240, 175, 25, 255)
+    skin = (240, 185, 140, 255)
+    pant = (50, 58, 95, 255)
+    shoe = (22, 22, 28, 255)
+    hair = (55, 32, 18, 255)
+    outline = (30, 22, 15, 255)
+
+    def rr(box, r, fill, ol=True):
+        d.rounded_rectangle(box, radius=r, fill=fill, outline=outline if ol else None, width=3 if ol else 0)
+
+    rr([188 + ox, 355, 248 + ox, 455], 10, pant)
+    rr([268 + ox, 355, 328 + ox, 455], 10, pant)
+    rr([175 + ox, 445, 255 + ox, 485], 8, shoe)
+    rr([265 + ox, 445, 345 + ox, 485], 8, shoe)
+    rr([155 + ox, 200, 365 + ox, 370], 22, hoodie)
+    rr([205 + ox, 285, 315 + ox, 345], 10, hoodie_d, ol=False)
+    d.arc([165 + ox, 185, 355 + ox, 270], 200, 340, fill=hoodie_d, width=10)
+    rr([190 + ox, 55, 340 + ox, 210], 18, skin)
+    rr([180 + ox, 40, 350 + ox, 100], 14, hair)
+    d.rectangle([310 + ox, 85, 355 + ox, 150], fill=hair)
+    d.ellipse([215 + ox, 110, 250 + ox, 148], fill=(20, 15, 10, 255))
+    d.ellipse([280 + ox, 110, 315 + ox, 148], fill=(20, 15, 10, 255))
+    d.ellipse([222 + ox, 118, 236 + ox, 134], fill=(255, 255, 255, 255))
+    d.ellipse([287 + ox, 118, 301 + ox, 134], fill=(255, 255, 255, 255))
+    d.arc([210 + ox, 98, 255 + ox, 120], 200, 340, fill=(40, 25, 12, 255), width=4)
+    d.arc([275 + ox, 98, 320 + ox, 120], 200, 340, fill=(40, 25, 12, 255), width=4)
+    if mouth < 0.25:
+        d.arc([225 + ox, 150, 305 + ox, 195], 20, 160, fill=(130, 50, 40, 255), width=5)
+    elif mouth < 0.55:
+        d.ellipse([235 + ox, 162, 295 + ox, 185], fill=(140, 55, 45, 255))
+        d.ellipse([245 + ox, 168, 285 + ox, 180], fill=(70, 25, 25, 255))
     else:
-        d.arc([235, 155, 295, 195], 25, 155, fill=(140, 55, 45, 255), width=4)
-    # arms
-    if arm_up:
-        d.rounded_rectangle([90, 95, 170, 175], radius=20, fill=(255, 205, 45, 255))
-        d.ellipse([82, 75, 148, 140], fill=skin)
-        d.rounded_rectangle([340, 230, 400, 340], radius=18, fill=(255, 205, 45, 255))
-        d.ellipse([345, 320, 405, 380], fill=skin)
+        d.ellipse([232 + ox, 158, 298 + ox, 198], fill=(150, 55, 50, 255))
+        d.ellipse([245 + ox, 168, 285 + ox, 192], fill=(60, 20, 20, 255))
+        d.rectangle([248 + ox, 168, 282 + ox, 175], fill=(255, 245, 230, 255))
+    if arm_pose == "wave":
+        rr([85 + ox, 90, 165 + ox, 175], 18, hoodie)
+        d.ellipse([78 + ox, 70, 145 + ox, 135], fill=skin)
+        rr([340 + ox, 225, 405 + ox, 340], 16, hoodie)
+        d.ellipse([345 + ox, 320, 410 + ox, 385], fill=skin)
+    elif arm_pose == "talk":
+        rr([95 + ox, 210, 165 + ox, 320], 16, hoodie)
+        d.ellipse([90 + ox, 300, 155 + ox, 365], fill=skin)
+        rr([350 + ox, 195, 420 + ox, 300], 16, hoodie)
+        d.ellipse([355 + ox, 280, 425 + ox, 350], fill=skin)
     else:
-        d.rounded_rectangle([100, 230, 160, 340], radius=18, fill=(255, 205, 45, 255))
-        d.ellipse([95, 320, 155, 380], fill=skin)
-        d.rounded_rectangle([360, 230, 420, 340], radius=18, fill=(255, 205, 45, 255))
-        d.ellipse([365, 320, 425, 380], fill=skin)
+        rr([100 + ox, 225, 165 + ox, 340], 16, hoodie)
+        d.ellipse([95 + ox, 320, 160 + ox, 385], fill=skin)
+        rr([355 + ox, 225, 420 + ox, 340], 16, hoodie)
+        d.ellipse([360 + ox, 320, 425 + ox, 385], fill=skin)
     return im
 
 
-def draw_tree() -> Image.Image:
-    im = Image.new("RGBA", (480, 560), (0, 0, 0, 0))
+def draw_tree():
+    im = Image.new("RGBA", (500, 580), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    d.rectangle([215, 430, 265, 545], fill=(95, 55, 28, 255))
+    d.rectangle([225, 440, 275, 560], fill=(90, 50, 25, 255))
     for y, w, col in [
-        (380, 200, (18, 95, 38)),
-        (290, 170, (22, 115, 42)),
-        (200, 135, (28, 135, 48)),
-        (120, 100, (32, 150, 52)),
-        (55, 70, (38, 165, 58)),
+        (390, 210, (16, 90, 35)), (300, 175, (20, 110, 40)),
+        (210, 140, (26, 130, 46)), (125, 100, (30, 148, 50)), (55, 70, (36, 165, 55)),
     ]:
-        d.polygon([(240, y - 50), (240 - w, y + 70), (240 + w, y + 70)], fill=(*col, 255))
-    # star
-    d.ellipse([220, 18, 260, 58], fill=(255, 225, 50, 255))
-    d.ellipse([228, 26, 252, 50], fill=(255, 245, 120, 255))
-    # ornaments
+        d.polygon([(250, y - 55), (250 - w, y + 75), (250 + w, y + 75)], fill=(*col, 255))
+    d.ellipse([228, 12, 272, 56], fill=(255, 220, 40, 255))
+    d.ellipse([238, 22, 262, 46], fill=(255, 245, 120, 255))
     for x, y, c in [
-        (145, 320, (220, 40, 40)), (320, 340, (40, 120, 220)),
-        (160, 230, (240, 200, 40)), (300, 210, (220, 40, 40)),
-        (230, 280, (255, 255, 255)), (200, 160, (40, 180, 220)),
-        (270, 150, (255, 120, 40)),
+        (140, 330, (220, 40, 40)), (330, 350, (40, 120, 220)),
+        (155, 240, (240, 200, 40)), (310, 220, (220, 40, 40)),
+        (235, 290, (255, 255, 255)), (195, 165, (40, 180, 220)),
+        (280, 155, (255, 120, 40)), (250, 380, (255, 80, 80)),
     ]:
-        d.ellipse([x, y, x + 20, y + 20], fill=(*c, 255))
+        d.ellipse([x, y, x + 22, y + 22], fill=(*c, 255))
     return im
 
 
@@ -167,14 +166,10 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     frames = OUT / "frames"
     frames.mkdir(exist_ok=True)
-
     voice = OUT / "voice.wav"
     if not voice.exists():
         make_voice(voice)
 
-    # pre-draw a few mouth variants for talk
-    mike_wave = [draw_mike(True, m).resize((380, 380), Image.LANCZOS) for m in (0.0, 0.5, 1.0)]
-    mike_idle = [draw_mike(False, m).resize((380, 380), Image.LANCZOS) for m in (0.0, 0.5, 1.0)]
     tree = draw_tree()
     g1 = draw_gift()
     g2 = draw_gift(90, 80, (40, 100, 180), (255, 200, 50))
@@ -193,38 +188,42 @@ def main():
     rnd = random.Random(17)
     snow = [(rnd.randint(0, W), rnd.randint(0, H), rnd.randint(2, 4), rnd.uniform(0.6, 2.0)) for _ in range(55)]
 
+    cache = {}
+
+    def get_char(mouth_bin, pose, lean_bin):
+        key = (mouth_bin, pose, lean_bin)
+        if key not in cache:
+            m = [0.0, 0.45, 1.0][mouth_bin]
+            cache[key] = draw_mike(mouth=m, arm_pose=pose, lean=lean_bin).resize((400, 400), Image.LANCZOS)
+        return cache[key]
+
     for i in range(N):
         t = i / FPS
         c = bg.convert("RGBA").copy()
         dr = ImageDraw.Draw(c)
-
-        # tree left, clearly visible
-        c.alpha_composite(tree, (5, H - 580))
-        c.alpha_composite(g1, (35, H - 175))
-        c.alpha_composite(g2, (145, H - 165))
-        c.alpha_composite(g1.transpose(Image.FLIP_LEFT_RIGHT), (W - 145, H - 180))
-
+        c.alpha_composite(tree, (0, H - 600))
+        c.alpha_composite(g1, (30, H - 175))
+        c.alpha_composite(g2, (140, H - 165))
+        c.alpha_composite(g1.transpose(Image.FLIP_LEFT_RIGHT), (W - 140, H - 180))
         if t < 5 or 12 <= t < 18:
             for k in range(3):
                 hx = int(W * 0.62 + 60 * math.sin(t * 1.2 + k * 2) + k * 30)
-                hy = int(160 + 50 * k + 16 * math.sin(t * 2 + k))
+                hy = int(150 + 50 * k + 16 * math.sin(t * 2 + k))
                 c.alpha_composite(heart if k % 2 == 0 else heart2, (hx % (W - 60), hy))
-
-        # talk gestures only (wave / idle + lean + tiny bob + mouth)
-        use_wave = t < 8 or t > 18
-        mouth_idx = int((math.sin(t * 12) + 1) * 1.4) % 3
-        char = (mike_wave if use_wave else mike_idle)[mouth_idx]
-        lean = int(7 * math.sin(t * 1.8))
-        bob = int(2 * math.sin(t * 4.5))
-        bx = max(30, min(W - char.width - 10, W // 2 - char.width // 2 + lean + 40))
-        by = max(80, H - 110 - char.height + bob)
+        mouth = abs(math.sin(t * 11)) ** 0.65
+        pose = "wave" if (t < 7 or t > 16) else "talk"
+        lean = math.sin(t * 1.6)
+        lean_bin = max(-1, min(1, int(round(lean))))
+        mouth_bin = 0 if mouth < 0.3 else (1 if mouth < 0.65 else 2)
+        char = get_char(mouth_bin, pose, lean_bin)
+        bob = int(3 * math.sin(t * 5))
+        bx = max(20, min(W - char.width - 10, W // 2 - char.width // 2 + int(lean * 18) + 35))
+        by = max(70, H - 105 - char.height + bob)
         c.alpha_composite(char, (bx, by))
-
         for sx, sy, ss, spd in snow:
             yy = int((sy + t * spd * 50) % (H + 8)) - 4
             xx = int(sx + 8 * math.sin(t + sx * 0.01)) % W
             dr.ellipse([xx, yy, xx + ss, yy + ss], fill=(255, 255, 255, 220))
-
         dr.rounded_rectangle([28, 20, W - 28, 80], radius=14, fill=(8, 14, 32, 230))
         dr.text((48, 34), "Mike says Merry Christmas", font=fm, fill=(255, 220, 90, 255))
         txt = cap_at(t)
@@ -236,9 +235,8 @@ def main():
             for ox, oy in [(-2, 0), (2, 0), (0, -2), (0, 2)]:
                 dr.text((cx + ox, cy + oy), txt, font=fl, fill=(0, 0, 0, 255))
             dr.text((cx, cy), txt, font=fl, fill=(255, 255, 255, 255))
-
-        c.convert("RGB").save(frames / f"f_{i:04d}.jpg", quality=90)
-        if i % 80 == 0:
+        c.convert("RGB").save(frames / f"f_{i:04d}.jpg", quality=88)
+        if i % 100 == 0:
             print(f"frame {i}/{N}", flush=True)
 
     mp4 = OUT / "mike_christmas_talk.mp4"
