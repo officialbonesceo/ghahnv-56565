@@ -129,7 +129,7 @@ def _gemini(p):
     if not k:
         ERRORS.append("gemini: no GEMINI_API_KEY secret")
         return None
-    for m in [x for x in (os.environ.get("GEMINI_MODEL", "").strip(), "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest") if x]:
+    for m in [x for x in (os.environ.get("GEMINI_MODEL", "").strip(), "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite") if x]:
         try:
             j = http_json(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={k}",
                           {"contents": [{"parts": [{"text": p}]}], "generationConfig": {"temperature": 1.0, "responseMimeType": "application/json"}}, {})
@@ -138,11 +138,14 @@ def _gemini(p):
             why("gemini " + m, e)
 
 def _openai_style(name, url, key, models, p):
-    for m in models[:4]:
+    for m in models[:6]:
         try:
-            j = http_json(url, {"model": m, "messages": [{"role": "user", "content": p}], "max_tokens": 4000},
+            j = http_json(url, {"model": m, "messages": [{"role": "user", "content": p}], "max_tokens": 8000},
                           {"Authorization": "Bearer " + key, **UA})
-            return j["choices"][0]["message"]["content"], f"{name} {m}"
+            text = j["choices"][0]["message"].get("content")
+            if not text or "{" not in text:
+                raise ValueError("empty answer")
+            return text, f"{name} {m}"
         except Exception as e:
             why(name + " " + m, e)
 
@@ -172,7 +175,17 @@ def _cloudflare(p):
 
 def _openrouter(p):
     k = os.environ.get("OPENROUTER_API_KEY")
-    return _openai_style("openrouter", "https://openrouter.ai/api/v1/chat/completions", k, ["openrouter/free"], p) if k else ERRORS.append("openrouter: no OPENROUTER_API_KEY secret")
+    if not k:
+        ERRORS.append("openrouter: no OPENROUTER_API_KEY secret")
+        return None
+    models = []
+    try:  # today's free models, strongest writers first
+        live = [x["id"] for x in get_json("https://openrouter.ai/api/v1/models")["data"] if x["id"].endswith(":free")]
+        for want in ("gpt-oss-120b", "llama-3.3-70b", "qwen", "gemma", "deepseek", "nemotron", "mistral", "llama"):
+            models += [i for i in live if want in i and i not in models][:1]
+    except Exception as e:
+        print("openrouter model list failed:", str(e)[:80])
+    return _openai_style("openrouter", "https://openrouter.ai/api/v1/chat/completions", k, models[:5] + ["openrouter/free"], p)
 
 def llm(prompt, accept):
     """Try each provider until one gives an answer that `accept` can use."""
@@ -231,7 +244,7 @@ def write_story(topic):
                     'Return ONLY JSON: {"topic":"..."}', lambda j: str(j["topic"])[:80]) or "Why is the sky blue?"
     notes, sources = research(topic)
     prompt = prompt_for(topic, used, notes, themes())
-    for attempt in range(3):
+    for attempt in range(4):
         ERRORS.clear()
         seen = []
         def accept(j):
