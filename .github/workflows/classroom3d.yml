@@ -36,7 +36,8 @@ jobs:
           if [ -z "$GH_TOKEN" ]; then echo "::warning::No ASSETS_TOKEN secret, using the code-built characters"; exit 0; fi
           A="$RUNNER_TEMP/assets"; Z="$RUNNER_TEMP/zips"; mkdir -p "$A" "$Z"
           R=devmeziem/nimbus-props
-          gh release download Environment -R $R -D "$Z" -p '*lock*uddy*' || echo "::warning::BlockBuddy not found in the Environment release"
+          echo "Files in the Environment release:"; gh release view Environment -R $R --json assets -q '.assets[].name' || true
+          gh release download Environment -R $R -D "$Z" -p '*lock*uddy*' || echo "::warning::No BlockBuddy zip in the Environment release of $R"
           for f in PocketPlacesFreeSamplerCollection.zip midnight-town-blockbuddy-delivery.zip; do
             gh api "repos/$R/contents/assets/packs/$f" -H "Accept: application/vnd.github.raw" > "$Z/$f" || rm -f "$Z/$f"
           done
