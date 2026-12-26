@@ -384,7 +384,7 @@ if "red-apple-tree.glb" in FILES:
     THEMES["orchard"] = dict(walls=[None], floors=[(.42, .60, .24), (.52, .66, .30)], board=[(.10, .34, .24)])
 if "gallery-bench.glb" in FILES:
     THEMES["gallery"] = dict(walls=[(.92, .86, .78), (.86, .78, .70)], floors=[(.55, .50, .46), (.62, .48, .36)], board=[(.12, .20, .34)])
-theme_name = rng.choice(list(THEMES) + [t for t in ("orchard", "gallery") if t in THEMES] * 2)
+theme_name = tl.get("environment") if tl.get("environment") in THEMES else rng.choice(list(THEMES))
 TH = THEMES[theme_name]
 wall, floor, boardc = rng.choice(TH["walls"]), rng.choice(TH["floors"]), rng.choice(TH["board"])
 W2, Y0, Y1 = 5.2, -9.5, 3.6
@@ -409,7 +409,7 @@ else:
         y = 5.5 + rng.uniform(-.8, 1.5)
         box((.5, .5, 2.2), (.45, .28, .15), None, (x, y, 1.1), .1)
         for dz, r in ((2.6, 1.15), (3.5, .85)):
-            ball(r, (.22, .55, .22), None, (x + rng.uniform(-.3, .3), y, dz))
+            ball(r, (.22, .55, .22), None, (x + rng.uniform(-.3, .3), y + .8, dz))
 BX, BY = -.3, Y1 - .12
 box((5.0, .12, 2.3), (.45, .27, .12), None, (BX, BY, 2.95), .04)
 box((4.7, .1, 2.0), boardc, None, (BX, BY - .06, 2.95), .01)
@@ -419,9 +419,9 @@ if not wall:
         box((.18, .18, 2.0), (.45, .27, .12), None, (x, BY, .9), .02)
 if theme_name == "orchard":
     for x in (-3.9, 4.3):
-        prop("red-apple-tree", (x, 3.0, 0), rng.uniform(3.6, 4.4), rng.uniform(0, 6))
+        prop("red-apple-tree", (x * 1.35, 5.4, 0), rng.uniform(3.6, 4.4), rng.uniform(0, 6))
     for x in (-7.0, 7.2):
-        prop("trail-fir", (x, rng.uniform(1.0, 4.5), 0), rng.uniform(4.0, 5.0))
+        prop("trail-fir", (x, rng.uniform(5.0, 7.0), 0), rng.uniform(4.0, 5.0))
     prop("apple-crate", (-4.2, 1.2, 0), .7, rng.uniform(-.5, .5))
     prop("orchard-sign", (4.4, 1.4, 0), 1.5, -.3)
     prop("watering-can", (-3.5, 2.2, 0), .55, .6)
@@ -477,6 +477,7 @@ for i, (name, (x, y)) in enumerate(zip(order, slots)):
     p = make_person(shirts[i % len(shirts)], rng.choice(PANTS), skins[i % len(skins)], rng.choice(HAIRS),
                styles[(i + tl["seed"]) % len(styles)], glasses=rng.random() < .2)
     p["root"].location, p["root"].rotation_euler, p["root"].scale = (x, y, 0), (0, 0, math.pi), (SCALE,) * 3
+    before_ = set(bpy.data.objects)
     # chair (behind the student, toward -y) and desk (toward the board)
     box((.82, .70, .10), chairc, None, (x, y - .02, .42), .03)
     box((.82, .10, .80), chairc, None, (x, y - .39, .90), .03)
@@ -488,11 +489,12 @@ for i, (name, (x, y)) in enumerate(zip(order, slots)):
         box((.09, .52, 1.0), deskc, None, (x + dx, y + .72, .50), .015)
     if rng.random() < .7:
         box((.36, .28, .06), rng.choice(SHIRTS), None, (x + rng.uniform(-.3, .3), y + .70, 1.10), .01)
+    p["furniture"] = [o for o in bpy.data.objects if o not in before_]
     p["pos"] = Vector((x, y, 0))
     STU[name] = p
 
 MIKE = make_person((1.0, .78, .06), (.13, .17, .36), (.62, .40, .26), (.06, .04, .03), "spikes", mike=True)
-SPOTS = [(2.35, 1.5), (1.5, 1.2), (2.9, .9), (-2.6, 1.4)]
+SPOTS = {"right": (2.2, 1.5), "center": (.2, 1.7), "left": (-2.3, 1.5)}
 rope = None
 
 # ---------------------------------------------------------------- base poses
@@ -548,7 +550,7 @@ ball_o = ball(.19, (.85, .08, .05))
 ball_o.hide_render = True
 key(ball_o, "hide_render", 1)
 
-mike_at = Vector((*SPOTS[0], 0))
+mike_at = Vector((*SPOTS["right"], 0))
 key(MIKE["root"], "location", 1, mike_at)
 board_texts = []
 last_board = None
@@ -572,18 +574,18 @@ for i, s in enumerate(SEGS):
         board_texts.append((spans[-1][0], s["board"]))
         last_board = s["board"]
     if p is MIKE:
-        if i and rng.random() < .35 and act not in ("point_board", "drop_ball"):   # walk to a new spot
-            new = Vector((*rng.choice(SPOTS[:3]), 0))
-            if (new - mike_at).length > .3:
-                start = f0 - 2
-                end = start + 20
-                key(MIKE["root"], "location", start, mike_at)
-                key(MIKE["root"], "location", end, new)
-                for k in range(0, 21, 5):
-                    a = 0 if k in (0, 20) else (28 if (k // 5) % 2 else -28)
-                    rot(MIKE["hipL"], a, 0, 0, start + k)
-                    rot(MIKE["hipR"], -a, 0, 0, start + k)
-                mike_at = new
+        want = Vector((*SPOTS[s["walk"]], 0)) if s.get("walk") in SPOTS else mike_at
+        if s["shot"] == "board":
+            want = Vector((1.5, 1.5, 0))
+        if i and (want - mike_at).length > .3:          # quick walk when the director asks
+            start, end = f0 - 2, f0 + 14
+            key(MIKE["root"], "location", start, mike_at)
+            key(MIKE["root"], "location", end, want)
+            for n in range(5):
+                swing = 0 if n in (0, 4) else (30 if n % 2 else -30)
+                rot(MIKE["hipL"], swing, 0, 0, start + n * 4)
+                rot(MIKE["hipR"], -swing, 0, 0, start + n * 4)
+            mike_at = want
         else:
             key(MIKE["root"], "location", f0, mike_at)
         rot(MIKE["root"], 0, 0, -14 if mike_at.x > 0 else 14, f0)
@@ -596,6 +598,14 @@ for i, s in enumerate(SEGS):
         elif act == "wave":
             for n, f in enumerate(range(f0 + 6, max(f0 + 30, f1 - 6), 7)):
                 arms(MIKE, f, r=(0, 140 + (18 if n % 2 else -18), 0, -10))
+        elif act == "think":
+            arms(MIKE, f0 + 6, r=(-55, -35, 0, -120))
+            arms(MIKE, f1 - 4, r=(-55, -35, 0, -120))
+        elif act == "jump":
+            arms(MIKE, f0 + 5, l=(0, -150, 0, -10), r=(0, 150, 0, -10))
+            for n, f in enumerate(range(f0 + 2, f0 + 26, 4)):
+                key(MIKE["body"], "location", f, (0, 0, .3 if n % 2 else 0))
+            key(MIKE["body"], "location", f0 + 28, (0, 0, 0))
         elif act == "count":
             for n, f in enumerate(range(f0 + 6, f1 - 4, 14)):
                 arms(MIKE, f, r=(-55, -15, 0, -80 - 20 * (n % 2)), l=(-45, 15, 0, -65))
@@ -627,7 +637,7 @@ for i, s in enumerate(SEGS):
                 f += rng.randint(16, 26)
         arms(MIKE, f1 + 6)
     else:
-        standing = act == "stand"
+        standing = act in ("stand", "jump")
         if standing:
             for f, pose in ((f0 - 6, sit_pose), (f0 + 4, stand_pose), (f1 + 2, stand_pose), (f1 + 12, sit_pose)):
                 pose(p, f)
@@ -639,7 +649,7 @@ for i, s in enumerate(SEGS):
             arms(p, f1 + 4, **REST_SIT)
 
 for n, (f, body) in enumerate(board_texts):
-    t = text(body.upper(), (BX, BY - .14, 3.15), .55, ink, 2.7)
+    t = text(body.upper(), (BX, BY - .14, 3.0), .85, ink, 2.8)
     end = board_texts[n + 1][0] if n + 1 < len(board_texts) else LAST + 1
     if n:
         show(t, False, 1)
@@ -653,62 +663,75 @@ cam_d.sensor_fit, cam_d.sensor_height = "VERTICAL", 24
 cam = link(bpy.data.objects.new("c", cam_d))
 sc.camera = cam
 
-def shot_for(i, s):
-    sc.frame_set(int(s["start"] * FPS) + 24)
-    m = MIKE["root"].location.copy()
-    def aim(z, dx=0.0, dist=6.5, height=4.0, lens=42):
-        return m + Vector((dx, -dist, height)), m + Vector((0, 0, z)), lens
-    if s["who"] != "Mike" and s["who"] in STU:          # face of the student, seen from the board side
-        p = STU[s["who"]]["pos"]
-        z = 1.75 if s["action"] == "stand" else 1.35
-        return p + Vector((rng.choice((-1.1, -.6, .6, 1.1)), 4.2, z + 1.7)), p + Vector((0, 0, z - .1)), rng.choice((42, 48))
-    if i == 0:
-        return rng.choice([(Vector((-2.6, -10.0, 5.4)), Vector((.7, .6, 1.5)), 30),
-                           (Vector((3.2, 3.2, 4.6)), Vector((-.4, -2.6, .9)), 24),
-                           (Vector((0, -10.4, 4.6)), Vector((.5, 1, 1.7)), 33)])
-    if s["action"] == "drop_ball":
-        return aim(1.2, -1.2, 6.6, 5.0, 40)
-    if s["action"] == "point_board":
-        x = BX + .6
-        return Vector((x + rng.uniform(-.8, .8), -7.0, 4.0)), Vector((x, 2.2, 2.2)), 30
-    k = rng.choice(("mid", "close", "side", "mid", "class"))
-    if k == "close":
-        return aim(1.95, rng.choice((-1.2, .8)), 6.2, 3.9, 55)
-    if k == "side":
-        return aim(1.6, -2.8 if m.x > 0 else 2.8, 5.6, 4.0, 42)
-    if k == "class":
-        return Vector((rng.choice((-3.4, 3.4)), 3.0, 4.8)), Vector((0, -2.8, .9)), 27
-    return aim(1.6, rng.uniform(-1.4, .4), 7.2, 4.1, 40)
-
-EVERY = [MIKE["root"]] + [p["root"] for p in STU.values()]
 def body_parts(p):
     skip = set()
     for o in list(p["mouth"].values()):
         skip.update([o] + list(o.children_recursive))
-    skip.update(p.get("blink", ()))                      # blink planes have their own keys
+    skip.update(p.get("blink", ()))
     return [o for o in p["root"].children_recursive if o.type == "MESH" and o not in skip], skip
 
-for i, (s, (a, b)) in enumerate(zip(SEGS, spans)):
-    pos, tgt, lens = shot_for(i, s)
-    push = rng.uniform(.04, .10)
-    ends = [(a, 0.0), (b, push)] if rng.random() < .75 else [(a, push), (b, 0.0)]
-    for f, k in ends:
-        c = pos.lerp(tgt, k)
-        key(cam, "location", f, c)
-        key(cam, "rotation_euler", f, (tgt - c).to_track_quat("-Z", "Y").to_euler())
-        key(cam_d, "lens", f, lens)
+def framing(s):
+    """Camera position, aim, lens, and who it is looking at (None = the whole room)."""
+    sc.frame_set(int(s["start"] * FPS) + 20)
+    m = MIKE["root"].location.copy()
+    shot = s["shot"]
+    if s["action"] == "drop_ball":
+        return m + Vector((-1.1, -7.4, 3.4)), m + Vector((-.7, 0, 1.25)), 40, "Mike"
+    if shot == "student_close" and s["who"] in STU:
+        p = STU[s["who"]]["pos"]
+        z = 1.75 if s["action"] in ("stand", "jump") else 1.28
+        return p + Vector((rng.choice((-.7, .7)), 4.3, z + .85)), p + Vector((0, 0, z - .05)), 58, s["who"]
+    if shot == "class_faces":
+        return Vector((rng.uniform(-1.2, 1.2), 3.25, 4.3)), Vector((0, -2.5, .9)), 27, "class"
+    if shot == "wide_back":
+        return Vector((rng.uniform(-1.5, 1.5), -9.6, 4.9)), Vector((m.x * .45, 1.0, 1.6)), 35, None
+    if shot == "board":
+        x = BX + .6
+        return Vector((x, -5.8, 3.3)), Vector((x, 2.6, 2.3)), 29, "Mike"
+    if shot == "mike_close":
+        return m + Vector((rng.uniform(-.5, .5), -6.2, 2.6)), m + Vector((0, 0, 2.05)), 54, "Mike"
+    return m + Vector((rng.uniform(-.9, .9), -6.6, 2.7)), m + Vector((0, 0, 1.62)), 56, "Mike"
+
+def in_the_way(p, cam_pos, target):
+    a_, b_, q = Vector((cam_pos.x, cam_pos.y)), Vector((target.x, target.y)), Vector((p["pos"].x, p["pos"].y))
+    d = b_ - a_
+    t = (q - a_).dot(d) / max(d.length_squared, .001)
+    if t < -.15 or t > .93:
+        return False
+    return (q - (a_ + d * max(0, t))).length < 1.25
 
 blockers = []
 for s_, (a, b) in zip(SEGS, spans):
-    who = STU.get(s_["who"])
+    pos, tgt, lens, subject = framing(s_)
+    move = s_.get("move", "push_in")
+    side = (tgt - pos).cross(Vector((0, 0, 1))).normalized()
+    start, end = pos, pos
+    if move == "push_in":
+        end = pos.lerp(tgt, .11)
+    elif move == "pull_out":
+        start = pos.lerp(tgt, .11)
+    elif move in ("pan_left", "pan_right"):
+        shift = side * (.45 if move == "pan_right" else -.45)
+        start, end = pos - shift, pos + shift
+    for f, c in ((a, start), (b, end)):                 # eased by Blender between the two keys
+        key(cam, "location", f, c)
+        key(cam, "rotation_euler", f, (tgt - c).to_track_quat("-Z", "Y").to_euler())
+        key(cam_d, "lens", f, lens)
     hide = set()
-    if who:
-        hide = {n for n, p in STU.items() if p is not who and p["pos"].y > who["pos"].y + .5 and abs(p["pos"].x - who["pos"].x) < 2.2}
-        hide.add("Mike")
+    if subject == "class":
+        hide = {"Mike"}
+    elif subject:
+        hide = {n for n, p in STU.items() if n != subject and in_the_way(p, pos, tgt)}
+        if subject != "Mike":
+            hide.add("Mike")
     blockers.append((a, hide))
+    if subject == "Mike":                               # turn to the lens
+        rot(MIKE["root"], 0, 0, math.degrees(math.atan2(pos.x - tgt.x, tgt.y - pos.y)) * -1, a + 1)
+
 everyone = dict(STU, Mike=MIKE)
 for n, p in everyone.items():
-    parts, mouth_parts = body_parts(p)
+    parts, _ = body_parts(p)
+    parts += p.get("furniture", [])
     was = False
     for a, hide in blockers:
         now = n in hide
@@ -716,7 +739,7 @@ for n, p in everyone.items():
             for o in parts:
                 key(o, "hide_render", a, now)
             was = now
-    for o in list(p["mouth"].values()) + list(p.get("blink", ())):   # these have their own keys, so shrink them
+    for o in list(p["mouth"].values()) + list(p.get("blink", ())):
         was = False
         for a, hide in blockers:
             now = n in hide
