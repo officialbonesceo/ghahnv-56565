@@ -3,11 +3,20 @@ on:
   workflow_dispatch:
     inputs:
       topic:
-        description: "Topic (leave empty to take the next one from topics.txt)"
+        description: "Topic (leave empty and the engine finds one itself)"
         default: ""
-  # Remove the two # below to make one video every day at 7am Lagos time
-  # schedule:
-  #   - cron: "0 6 * * *"
+      use_list:
+        description: "Take the next topic from topics.txt instead"
+        type: boolean
+        default: false
+      post:
+        description: "Post this video to socials"
+        type: boolean
+        default: false
+  schedule:                      # starts 2.5 hours early so rendering finishes before posting time
+    - cron: "30 5 * * *"         # posts 9:00 Lagos
+    - cron: "30 9 * * *"         # posts 13:00 Lagos
+    - cron: "30 14 * * *"        # posts 18:00 Lagos
 permissions:
   contents: write
 concurrency:
@@ -57,7 +66,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           TOPIC: ${{ inputs.topic }}
-        run: python classroom3d/make.py --topic "$TOPIC"
+          USE_LIST: ${{ inputs.use_list && '--use-list' || '' }}
+        run: python classroom3d/make.py --topic "$TOPIC" $USE_LIST
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -70,3 +80,28 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add classroom3d/done.txt classroom3d/names.txt
           git commit -m "classroom3d: remember topic" && git pull --rebase && git push || echo "nothing to save"
+      - name: Post to socials
+        if: (github.event_name == 'schedule' || inputs.post) && vars.POSTING != 'off'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_PRIVACY: ${{ secrets.YOUTUBE_PRIVACY }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          BUFFER_ORG_ID: ${{ secrets.BUFFER_ORG_ID }}
+          MADE_FOR_KIDS: ${{ vars.MADE_FOR_KIDS }}
+          SLOT: ${{ github.event.schedule == '30 5 * * *' && '8' || github.event.schedule == '30 9 * * *' && '12' || github.event.schedule == '30 14 * * *' && '17' || '' }}
+        run: |
+          URL=$(gh release view "classroom-${{ github.run_id }}" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[] | select(.name|endswith(".mp4")) | .url')
+          python classroom3d/post.py --video-url "$URL" --slot "$SLOT"
+          gh release edit "classroom-${{ github.run_id }}" -R "$GITHUB_REPOSITORY" --title "Classroom video ${{ github.run_number }} (posted)"
+      - name: Delete posted videos older than 3 days (failed ones are kept)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          OLD=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json tagName,name,createdAt \
+            -q ".[] | select((.tagName|startswith(\"classroom-\")) and (.name|endswith(\"(posted)\")) and .createdAt < \"$OLD\") | .tagName" |
+          while read -r t; do gh release delete "$t" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag; done
