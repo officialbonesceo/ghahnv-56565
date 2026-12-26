@@ -552,6 +552,20 @@ key(ball_o, "hide_render", 1)
 
 mike_at = Vector((*SPOTS["right"], 0))
 key(MIKE["root"], "location", 1, mike_at)
+FACT = tl.get("fact", "").strip()
+if FACT and not any(x["shot"] == "board" for x in SEGS):
+    mikes = [x for x in SEGS[len(SEGS) // 2:] if x["who"] == "Mike" and x["action"] != "drop_ball"]
+    if mikes:
+        mikes[0]["shot"], mikes[0]["action"] = "board", "point_board"
+
+def wrap(t, n=14):
+    rows = [""]
+    for w in t.split():
+        if rows[-1] and len(rows[-1]) + 1 + len(w) > n:
+            rows.append("")
+        rows[-1] = (rows[-1] + " " + w).strip()
+    return "\n".join(rows[:4])
+
 board_texts = []
 last_board = None
 spans = []
@@ -570,9 +584,12 @@ for i, s in enumerate(SEGS):
         rot(p["head"], -5, 0, rng.uniform(-6, 6), f)
         rot(p["head"], 4, rng.uniform(-4, 4), rng.uniform(-6, 6), f + 6)
         f += rng.randint(12, 20)
-    if s["board"] and s["board"] != last_board:
-        board_texts.append((spans[-1][0], s["board"]))
-        last_board = s["board"]
+    write = s["board"].upper()
+    if FACT and (s["shot"] == "board" or i >= len(SEGS) - 3):      # the fact: on board shots and through the ending
+        write = wrap(FACT)
+    if write and write != last_board:
+        board_texts.append((spans[-1][0], write))
+        last_board = write
     if p is MIKE:
         want = Vector((*SPOTS[s["walk"]], 0)) if s.get("walk") in SPOTS else mike_at
         if s["shot"] == "board":
@@ -648,8 +665,14 @@ for i, s in enumerate(SEGS):
             arms(p, min(f1, f0 + 30), **up)
             arms(p, f1 + 4, **REST_SIT)
 
+end_at = int((SEGS[-1]["start"] + SEGS[-1]["dur"]) * FPS) + 2
+for n_, f in enumerate(range(end_at, LAST + 1, 5)):
+    arms(MIKE, f, r=(0, 140 + (20 if n_ % 2 else -20), 0, -10))
+    for p in STU.values():
+        arms(p, f, l=(0, -150 - (12 if n_ % 2 else 0), 0, -10), r=(0, 150 + (12 if n_ % 2 else 0), 0, -10))
+
 for n, (f, body) in enumerate(board_texts):
-    t = text(body.upper(), (BX, BY - .14, 3.0), .85, ink, 2.8)
+    t = text(body, (BX, BY - .14, 3.0), .42 if body == wrap(FACT) and FACT else .85, ink, 2.8)
     end = board_texts[n + 1][0] if n + 1 < len(board_texts) else LAST + 1
     if n:
         show(t, False, 1)
@@ -684,7 +707,7 @@ def framing(s):
     if shot == "class_faces":
         return Vector((rng.uniform(-1.2, 1.2), 3.25, 4.3)), Vector((0, -2.5, .9)), 27, "class"
     if shot == "wide_back":
-        return Vector((rng.uniform(-1.5, 1.5), -9.6, 4.9)), Vector((m.x * .45, 1.0, 1.6)), 35, None
+        return Vector((rng.uniform(-1.2, 1.2), -9.6, 4.9)), Vector((m.x * .15, 1.0, 1.6)), 31, None
     if shot == "board":
         x = BX + .6
         return Vector((x, -5.8, 3.3)), Vector((x, 2.6, 2.3)), 29, "Mike"
