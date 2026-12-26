@@ -1,0 +1,71 @@
+name: classroom3d
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Topic (leave empty to take the next one from topics.txt)"
+        default: ""
+  # Remove the two # below to make one video every day at 7am Lagos time
+  # schedule:
+  #   - cron: "0 6 * * *"
+permissions:
+  contents: write
+concurrency:
+  group: classroom3d
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0
+          pip install -q bpy==4.2.0 edge-tts pillow ddgs
+          curl -sSL -o /tmp/rb.zip https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-Linux.zip
+          unzip -q /tmp/rb.zip -d /tmp/rb
+          echo "RHUBARB=$(find /tmp/rb -type f -name rhubarb | head -1)" >> "$GITHUB_ENV"
+      - name: Get character and places files (kept private, never committed)
+        env:
+          GH_TOKEN: ${{ secrets.ASSETS_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::warning::No ASSETS_TOKEN secret, using the code-built characters"; exit 0; fi
+          A="$RUNNER_TEMP/assets"; Z="$RUNNER_TEMP/zips"; mkdir -p "$A" "$Z"
+          R=devmeziem/nimbus-props
+          gh release download Environment -R $R -D "$Z" -p '*lock*uddy*' || echo "::warning::BlockBuddy not found in the Environment release"
+          for f in PocketPlacesFreeSamplerCollection.zip midnight-town-blockbuddy-delivery.zip; do
+            gh api "repos/$R/contents/assets/packs/$f" -H "Accept: application/vnd.github.raw" > "$Z/$f" || rm -f "$Z/$f"
+          done
+          for i in 1 2; do
+            find "$Z" -name '*.zip' | while read -r z; do unzip -q -n "$z" -d "${z%.zip}_x" && mv "$z" "$z.done"; done
+          done
+          cp -r "$Z"/. "$A"/
+          echo "ASSETS_DIR=$A" >> "$GITHUB_ENV"
+          find "$A" -iname 'BlockBuddy.glb' | head -1
+      - name: Make the video
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TOPIC: ${{ inputs.topic }}
+        run: python classroom3d/make.py --topic "$TOPIC"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "classroom-${{ github.run_id }}" classroom3d/out/*.mp4 classroom3d/out/story.json \
+            --title "Classroom video ${{ github.run_number }}" --notes-file classroom3d/out/notes.md
+      - name: Remember used topic and names
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add classroom3d/done.txt classroom3d/names.txt
+          git commit -m "classroom3d: remember topic" && git pull --rebase && git push || echo "nothing to save"
