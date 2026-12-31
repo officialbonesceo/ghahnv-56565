@@ -13,10 +13,10 @@ on:
         description: "Post this video to socials"
         type: boolean
         default: false
-  schedule:                      # starts 2.5 hours early so rendering finishes before posting time
-    - cron: "30 5 * * *"         # posts 9:00 Lagos
-    - cron: "30 9 * * *"         # posts 13:00 Lagos
-    - cron: "30 14 * * *"        # posts 18:00 Lagos
+  schedule:                      # starts many hours early because GitHub runs schedules late; posts wait for their time
+    - cron: "17 1 * * *"         # posts 9:00 Lagos
+    - cron: "17 5 * * *"         # posts 13:00 Lagos
+    - cron: "17 10 * * *"        # posts 18:00 Lagos
 permissions:
   contents: write
 concurrency:
@@ -91,7 +91,7 @@ jobs:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           BUFFER_ORG_ID: ${{ secrets.BUFFER_ORG_ID }}
           MADE_FOR_KIDS: ${{ vars.MADE_FOR_KIDS }}
-          SLOT: ${{ github.event.schedule == '30 5 * * *' && '8' || github.event.schedule == '30 9 * * *' && '12' || github.event.schedule == '30 14 * * *' && '17' || '' }}
+          SLOT: ${{ github.event.schedule == '17 1 * * *' && '8' || github.event.schedule == '17 5 * * *' && '12' || github.event.schedule == '17 10 * * *' && '17' || '' }}
         run: |
           URL=$(gh release view "classroom-${{ github.run_id }}" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[] | select(.name|endswith(".mp4")) | .url')
           python classroom3d/post.py --video-url "$URL" --slot "$SLOT"
